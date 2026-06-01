@@ -4,36 +4,26 @@ import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
- * One filter chain per kind of caller. An API key means nothing to the dashboard chain
- * and a login token means nothing to the server API chain.
+ * One filter chain per kind of caller. This class has the chains without a login session: the
+ * server API and the public routes. The dashboard's chain is in the auth module. An API key means
+ * nothing to the dashboard, and the dashboard's cookie means nothing here.
  */
 @Configuration
 class SecurityConfig {
 
-    private final AuthenticationEntryPoint unauthorized;
+    private final ProblemWriter problems;
 
-    SecurityConfig(JsonMapper json) {
-        this.unauthorized = (request, response, e) -> {
-            response.setStatus(HttpStatus.UNAUTHORIZED.value());
-            response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-            response.getOutputStream().write(json.writeValueAsBytes(ProblemDetail.forStatusAndDetail(
-                    HttpStatus.UNAUTHORIZED, "Missing or invalid credentials")));
-        };
+    SecurityConfig(ProblemWriter problems) {
+        this.problems = problems;
     }
 
     @Bean
@@ -46,16 +36,6 @@ class SecurityConfig {
                 .build();
     }
 
-    @Bean
-    @Order(2)
-    SecurityFilterChain dashboard(HttpSecurity http) throws Exception {
-        return stateless(http)
-                .securityMatcher("/dashboard/**")
-                .authorizeHttpRequests(a -> a.anyRequest().authenticated())
-                .oauth2ResourceServer(o -> o.jwt(jwt -> { }).authenticationEntryPoint(unauthorized))
-                .build();
-    }
-
     /** Everything else is closed unless it is listed here. */
     @Bean
     @Order(3)
@@ -63,7 +43,7 @@ class SecurityConfig {
         return stateless(http)
                 .authorizeHttpRequests(a -> a
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers("/auth/**", "/actuator/health").permitAll()
+                        .requestMatchers("/actuator/health").permitAll()
                         // The unguessable order token in the path is the credential
                         .requestMatchers("/checkout/**").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
@@ -71,17 +51,12 @@ class SecurityConfig {
                 .build();
     }
 
-    /** No cookies or sessions are used, so there is nothing for a CSRF attack to abuse. */
+    /** These routes ignore cookies, so there is nothing for a CSRF attack to abuse. */
     private HttpSecurity stateless(HttpSecurity http) throws Exception {
         return http
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .exceptionHandling(e -> e.authenticationEntryPoint(unauthorized));
-    }
-
-    @Bean
-    JwtDecoder jwtDecoder(JwtService jwtService) {
-        return jwtService.decoder();
+                .exceptionHandling(e -> e.authenticationEntryPoint((req, response, ex) -> problems.unauthorized(response)));
     }
 
     @Bean

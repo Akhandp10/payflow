@@ -1,8 +1,6 @@
 package com.payflow.merchant;
 
 import com.payflow.common.error.ApiException;
-import com.payflow.common.security.JwtService;
-import com.payflow.common.security.RateLimiter;
 import com.payflow.ledger.LedgerService;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -12,6 +10,7 @@ import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -19,35 +18,36 @@ public class MerchantService {
 
     private static final int BCRYPT_MAX_BYTES = 72;
 
-    record View(UUID id, String businessName, String email) {
+    public record View(UUID id, String businessName, String email) {
     }
 
     private final MerchantRepository merchants;
     private final PasswordEncoder passwords;
-    private final JwtService jwt;
     private final LedgerService ledger;
     private final Clock clock;
-    private final RateLimiter failedLogins;
     private final String dummyHash;
 
-    MerchantService(MerchantRepository merchants, PasswordEncoder passwords, JwtService jwt,
-            LedgerService ledger, AuthLimits limits, Clock clock) {
+    MerchantService(MerchantRepository merchants, PasswordEncoder passwords, LedgerService ledger, Clock clock) {
         this.merchants = merchants;
         this.passwords = passwords;
-        this.jwt = jwt;
         this.ledger = ledger;
         this.clock = clock;
-        this.failedLogins = new RateLimiter(limits.failedLogins(), limits.failedLoginsWindow(), clock);
         this.dummyHash = passwords.encode("no-such-merchant");
     }
 
     @Transactional
-    View register(String businessName, String email, String password) {
-        if (password.getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES) {
-            throw ApiException.badRequest("Password must be at most 72 bytes");
-        }
-        Merchant merchant =
-                new Merchant(businessName.strip(), normalize(email), passwords.encode(password), clock.instant());
+    public View register(String businessName, String email, String password) {
+        return create(businessName, email, hash(password));
+    }
+
+    /** For merchants who log in another way, such as with Google. */
+    @Transactional
+    public View registerWithoutPassword(String businessName, String email) {
+        return create(businessName, email, null);
+    }
+
+    private View create(String businessName, String email, String passwordHash) {
+        Merchant merchant = new Merchant(businessName.strip(), normalize(email), passwordHash, clock.instant());
         try {
             merchants.saveAndFlush(merchant);
         } catch (DataIntegrityViolationException e) {
@@ -58,8 +58,42 @@ public class MerchantService {
         return viewOf(merchant);
     }
 
+    /** Takes a similar time for an unknown email and a wrong password, so neither can be told apart. */
     @Transactional(readOnly = true)
-    View get(UUID merchantId) {
+    public Optional<UUID> findByPassword(String email, String password) {
+        Optional<Merchant> merchant = merchants.findByEmail(normalize(email));
+        String expected = merchant.map(Merchant::getPasswordHash).orElse(dummyHash); // also if they have no password
+        boolean matches = passwords.matches(password, expected);
+        return merchant.filter(m -> matches && m.getPasswordHash() != null).map(Merchant::getId);
+    }
+
+    @Transactional(readOnly = true)
+    public boolean emailIsTaken(String email) {
+        return merchants.findByEmail(normalize(email)).isPresent();
+    }
+
+    @Transactional(readOnly = true)
+    public boolean hasPassword(UUID merchantId) {
+        return find(merchantId).getPasswordHash() != null;
+    }
+
+    /** Locks the merchant until the caller's transaction ends. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean lockAndCheckPasswordExists(UUID merchantId) {
+        return merchants.lockById(merchantId).orElseThrow().getPasswordHash() != null;
+    }
+
+    @Transactional
+    public void setFirstPassword(UUID merchantId, String password) {
+        Merchant merchant = merchants.lockById(merchantId).orElseThrow();
+        if (merchant.getPasswordHash() != null) {
+            throw ApiException.conflict("You already have a password");
+        }
+        merchant.setPasswordHash(hash(password));
+    }
+
+    @Transactional(readOnly = true)
+    public View get(UUID merchantId) {
         return viewOf(find(merchantId));
     }
 
@@ -77,23 +111,14 @@ public class MerchantService {
         return new View(merchant.getId(), merchant.getBusinessName(), merchant.getEmail());
     }
 
-    /**
-     * Unknown email and wrong password give the same error and take similar time. Every attempt is
-     * counted before the slow password check, so many guesses at once cannot slip past the limit.
-     */
-    JwtService.Token login(String email, String password) {
-        String address = normalize(email);
-        failedLogins.attempt(address);
-        Optional<Merchant> merchant = merchants.findByEmail(address);
-        boolean matches = passwords.matches(password, merchant.map(Merchant::getPasswordHash).orElse(dummyHash));
-        if (merchant.isEmpty() || !matches) {
-            throw ApiException.unauthorized("Wrong email or password");
+    private String hash(String password) {
+        if (password.getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES) {
+            throw ApiException.badRequest("Password must be at most 72 bytes");
         }
-        failedLogins.clear(address);
-        return jwt.issue(merchant.get().getId());
+        return passwords.encode(password);
     }
 
-    private static String normalize(String email) {
+    public static String normalize(String email) {
         return email.strip().toLowerCase(Locale.ROOT);
     }
 }

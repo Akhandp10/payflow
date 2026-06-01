@@ -75,9 +75,9 @@ class OrderApiTest extends IntegrationTest {
         mvc.perform(get("/api/v1/orders/" + id).header("X-Api-Key", b.apiKey())).andExpect(status().isNotFound());
         mvc.perform(get("/api/v1/orders").header("X-Api-Key", b.apiKey()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
-        mvc.perform(get("/dashboard/orders").header("Authorization", b.bearer()))
+        mvc.perform(get("/dashboard/orders").with(b.login()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
-        mvc.perform(get("/dashboard/orders").header("Authorization", a.bearer()))
+        mvc.perform(get("/dashboard/orders").with(a.login()))
                 .andExpect(jsonPath("$.items[0].id").value(id));
     }
 
@@ -173,7 +173,7 @@ class OrderApiTest extends IntegrationTest {
     @Test
     void dashboardCreatesOrdersWithTheSameIdempotencyRules() throws Exception {
         TestMerchant m = newMerchant();
-        var request = post("/dashboard/orders").header("Authorization", m.bearer())
+        var request = post("/dashboard/orders").with(m.login())
                 .contentType(MediaType.APPLICATION_JSON).content(BODY);
         mvc.perform(request).andExpect(status().isBadRequest());
 

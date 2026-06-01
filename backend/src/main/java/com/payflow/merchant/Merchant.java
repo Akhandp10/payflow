@@ -42,7 +42,12 @@ class Merchant {
         return email;
     }
 
+    /** Null for merchants who only log in with Google. */
     String getPasswordHash() {
         return passwordHash;
+    }
+
+    void setPasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
     }
 }

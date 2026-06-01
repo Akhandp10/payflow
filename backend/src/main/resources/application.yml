@@ -18,6 +18,10 @@ spring:
     mapper:
       # "100" (text) is not a number
       allow-coercion-of-scalars: false
+  session:
+    timeout: 2h # without activity
+    jdbc:
+      initialize-schema: never # Flyway creates the tables
   mvc:
     problemdetails:
       enabled: true
@@ -36,9 +40,12 @@ management:
   endpoints.web.exposure.include: health
 
 payflow:
-  jwt:
-    secret: ${JWT_SECRET:}
-    ttl: 60m
+  app:
+    url: ${APP_URL:http://localhost:8081}
+  google:
+    # Google login is off while these are empty. Setup: docs/google-login.md
+    client-id: ${GOOGLE_CLIENT_ID:}
+    client-secret: ${GOOGLE_CLIENT_SECRET:}
   auth:
     requests-per-address: 30 # sign-ups and logins per minute
     failed-logins: 10 # per email

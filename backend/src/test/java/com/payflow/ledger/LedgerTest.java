@@ -141,9 +141,9 @@ class LedgerTest extends IntegrationTest {
         TestMerchant b = newMerchant();
         postPayment(a.id(), UUID.randomUUID());
 
-        mvc.perform(get("/dashboard/balance").header("Authorization", a.bearer()))
+        mvc.perform(get("/dashboard/balance").with(a.login()))
                 .andExpect(jsonPath("$.balance").value(9_800));
-        mvc.perform(get("/dashboard/balance").header("Authorization", b.bearer()))
+        mvc.perform(get("/dashboard/balance").with(b.login()))
                 .andExpect(jsonPath("$.balance").value(0));
     }
 

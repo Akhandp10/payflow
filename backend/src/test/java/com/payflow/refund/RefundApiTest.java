@@ -196,7 +196,7 @@ class RefundApiTest extends IntegrationTest {
         assertThat(refund(b, payment, "r", "100").getStatus()).isEqualTo(404);
         mvc.perform(get("/api/v1/payments/" + payment + "/refunds").header("X-Api-Key", b.apiKey()))
                 .andExpect(status().isNotFound());
-        mvc.perform(get("/dashboard/payments/" + payment + "/refunds").header("Authorization", a.bearer()))
+        mvc.perform(get("/dashboard/payments/" + payment + "/refunds").with(a.login()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
         assertThat(balance(a)).isEqualTo(9_700);
     }
@@ -246,11 +246,11 @@ class RefundApiTest extends IntegrationTest {
         refund(a, payment, "r1", "100");
         refund(a, payment, "r2", "200");
 
-        mvc.perform(get("/dashboard/refunds?size=1").header("Authorization", a.bearer()))
+        mvc.perform(get("/dashboard/refunds?size=1").with(a.login()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].amount").value(200))
                 .andExpect(jsonPath("$.hasNext").value(true));
-        mvc.perform(get("/dashboard/refunds").header("Authorization", b.bearer()))
+        mvc.perform(get("/dashboard/refunds").with(b.login()))
                 .andExpect(jsonPath("$.items.length()").value(0));
         mvc.perform(get("/dashboard/refunds").header("X-Api-Key", a.apiKey())).andExpect(status().isUnauthorized());
     }

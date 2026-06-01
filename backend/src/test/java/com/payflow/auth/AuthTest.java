@@ -1,4 +1,4 @@
-package com.payflow.merchant;
+package com.payflow.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.payflow.IntegrationTest;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class AuthTest extends IntegrationTest {
@@ -44,23 +45,22 @@ class AuthTest extends IntegrationTest {
     }
 
     @Test
-    void dashboardRejectsMissingAndTamperedTokens() throws Exception {
+    void dashboardRejectsMissingAndInventedSessions() throws Exception {
         TestMerchant m = newMerchant();
         mvc.perform(get("/dashboard/api-keys")).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.detail").value("Missing or invalid credentials"));
 
-        String[] parts = m.token().split("\\.");
-        char first = parts[2].charAt(0);
-        String badSignature = (first == 'A' ? 'B' : 'A') + parts[2].substring(1);
-        mvc.perform(get("/dashboard/api-keys")
-                        .header("Authorization", "Bearer " + parts[0] + "." + parts[1] + "." + badSignature))
+        char first = m.session().charAt(0);
+        String tampered = (first == 'A' ? 'B' : 'A') + m.session().substring(1);
+        mvc.perform(get("/dashboard/api-keys").with(browser(tampered))).andExpect(status().isUnauthorized());
+        mvc.perform(get("/dashboard/api-keys").with(browser(UUID.randomUUID().toString())))
                 .andExpect(status().isUnauthorized());
     }
 
     @Test
     void meReturnsTheLoggedInMerchantWithoutThePasswordHash() throws Exception {
         TestMerchant m = newMerchant();
-        mvc.perform(get("/dashboard/me").header("Authorization", m.bearer())).andExpect(status().isOk())
+        mvc.perform(get("/dashboard/me").with(m.login())).andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value(m.email()))
                 .andExpect(jsonPath("$.businessName").value("Test Shop"))
                 .andExpect(jsonPath("$.passwordHash").doesNotExist());

@@ -37,7 +37,7 @@ class HostileRequestTest extends IntegrationTest {
             for (String path : mapping.getKey().getPatternValues()) {
                 for (RequestMethod method : mapping.getKey().getMethodsCondition().getMethods()) {
                     String url = path.replaceAll("\\{[^}]+}", "00000000-0000-0000-0000-000000000000");
-                    int answer = mvc.perform(request(HttpMethod.valueOf(method.name()), url)
+                    int answer = mvc.perform(request(HttpMethod.valueOf(method.name()), url).with(browser(null))
                                     .contentType(MediaType.APPLICATION_JSON).content("{}"))
                             .andReturn().getResponse().getStatus();
                     if (answer != 401) {
@@ -47,7 +47,8 @@ class HostileRequestTest extends IntegrationTest {
             }
         }
         assertThat(open).containsExactlyInAnyOrder(
-                "POST /auth/register", "POST /auth/login", "GET /checkout/{token}", "POST /checkout/{token}/payments");
+                "GET /auth/session", "POST /auth/register", "POST /auth/login", "POST /auth/logout",
+                "POST /auth/onboarding", "DELETE /auth/onboarding", "GET /checkout/{token}", "POST /checkout/{token}/payments");
     }
 
     @ParameterizedTest
@@ -57,7 +58,7 @@ class HostileRequestTest extends IntegrationTest {
         postJson("/auth/register", null,
                 "{\"businessName\":\"" + text + "\",\"email\":\"a@example.com\",\"password\":\"a-long-password\"}", 400);
         postJson("/auth/login", null, LOGIN.formatted(text, "x"), 400);
-        postJson("/dashboard/api-keys", m.token(), "{\"name\":\"" + text + "\"}", 400);
+        postJson("/dashboard/api-keys", m.session(), "{\"name\":\"" + text + "\"}", 400);
         mvc.perform(post("/api/v1/orders").header("X-Api-Key", m.apiKey()).header("Idempotency-Key", "k")
                         .contentType(MediaType.APPLICATION_JSON).content("{\"amount\":1,\"receipt\":\"" + text + "\"}"))
                 .andExpect(status().isBadRequest());
@@ -66,7 +67,7 @@ class HostileRequestTest extends IntegrationTest {
     @Test
     void ordinaryUnicodeIsKept() throws Exception {
         TestMerchant m = newMerchant();
-        assertThat(postJson("/dashboard/api-keys", m.token(), "{\"name\":\"चाय ☕ \\ud83d\\ude00\"}", 201))
+        assertThat(postJson("/dashboard/api-keys", m.session(), "{\"name\":\"चाय ☕ \\ud83d\\ude00\"}", 201))
                 .isNotEmpty();
         assertThat(jdbc.queryForList("SELECT name FROM api_keys WHERE merchant_id = ?", String.class, m.id()))
                 .contains("चाय ☕ 😀");
@@ -76,7 +77,7 @@ class HostileRequestTest extends IntegrationTest {
     void largeAndUnannouncedBodiesAreTurnedAway() throws Exception {
         String large = LOGIN.formatted("a".repeat(RequestSizeFilter.MAX_BYTES), "x");
         postJson("/auth/login", null, large, 413);
-        mvc.perform(post("/auth/login").header("Transfer-Encoding", "chunked")
+        mvc.perform(post("/auth/login").with(browser(null)).header("Transfer-Encoding", "chunked")
                         .contentType(MediaType.APPLICATION_JSON).content(LOGIN.formatted("a@example.com", "x")))
                 .andExpect(status().isLengthRequired());
     }
@@ -88,12 +89,12 @@ class HostileRequestTest extends IntegrationTest {
         String wrong = LOGIN.formatted(m.email(), "wrong-password");
 
         List<Integer> answers = runTogether(40, i -> () -> mvc.perform(
-                post("/auth/login").contentType(MediaType.APPLICATION_JSON).content(wrong))
+                post("/auth/login").with(browser(null)).contentType(MediaType.APPLICATION_JSON).content(wrong))
                 .andReturn().getResponse().getStatus());
 
         assertThat(answers.stream().filter(s -> s == 401)).hasSize(10);
         assertThat(answers.stream().filter(s -> s == 429)).hasSize(30);
-        mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/auth/login").with(browser(null)).contentType(MediaType.APPLICATION_JSON)
                         .content(LOGIN.formatted(m.email().toUpperCase(), PASSWORD)))
                 .andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After"));
         postJson("/auth/login", null, LOGIN.formatted(other.email(), PASSWORD), 200);

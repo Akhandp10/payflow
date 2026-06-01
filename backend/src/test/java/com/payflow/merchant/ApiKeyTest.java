@@ -21,7 +21,7 @@ class ApiKeyTest extends IntegrationTest {
     void keyIsShownOnceAndStoredOnlyAsHash() throws Exception {
         TestMerchant m = newMerchant();
 
-        String list = mvc.perform(get("/dashboard/api-keys").header("Authorization", m.bearer()))
+        String list = mvc.perform(get("/dashboard/api-keys").with(m.login()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].prefix").value(m.apiKey().substring(0, 14)))
                 .andReturn().getResponse().getContentAsString();
@@ -36,7 +36,7 @@ class ApiKeyTest extends IntegrationTest {
         TestMerchant m = newMerchant();
         assertThat(authenticator.findMerchantId(m.apiKey())).contains(m.id());
 
-        mvc.perform(delete("/dashboard/api-keys/" + m.apiKeyId()).header("Authorization", m.bearer()))
+        mvc.perform(delete("/dashboard/api-keys/" + m.apiKeyId()).with(m.login()))
                 .andExpect(status().isNoContent());
 
         assertThat(authenticator.findMerchantId(m.apiKey())).isEmpty();
@@ -48,10 +48,10 @@ class ApiKeyTest extends IntegrationTest {
         TestMerchant a = newMerchant();
         TestMerchant b = newMerchant();
 
-        mvc.perform(get("/dashboard/api-keys").header("Authorization", b.bearer()))
+        mvc.perform(get("/dashboard/api-keys").with(b.login()))
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].id").value(b.apiKeyId()));
-        mvc.perform(delete("/dashboard/api-keys/" + a.apiKeyId()).header("Authorization", b.bearer()))
+        mvc.perform(delete("/dashboard/api-keys/" + a.apiKeyId()).with(b.login()))
                 .andExpect(status().isNotFound());
 
         assertThat(authenticator.findMerchantId(a.apiKey())).contains(a.id());
@@ -62,7 +62,7 @@ class ApiKeyTest extends IntegrationTest {
         TestMerchant m = newMerchant();
         mvc.perform(get("/dashboard/api-keys").header("X-Api-Key", m.apiKey()))
                 .andExpect(status().isUnauthorized());
-        mvc.perform(get("/api/v1/orders").header("Authorization", m.bearer()))
+        mvc.perform(get("/api/v1/orders").with(m.login()))
                 .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/orders")).andExpect(status().isUnauthorized());
     }

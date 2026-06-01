@@ -4,7 +4,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import com.payflow.auth.FakeGoogle;
 import com.payflow.bank.Bank;
+import jakarta.servlet.http.Cookie;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -22,7 +24,10 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
@@ -31,7 +36,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * expecting an empty database.
  */
 @SpringBootTest(properties = {
-        "payflow.jwt.secret=test-only-secret-that-is-long-enough-123",
+        "payflow.app.url=" + IntegrationTest.APP_URL,
         "payflow.auth.requests-per-address=1000000", // all tests come from one address
         "payflow.jobs.enabled=false"})
 @AutoConfigureMockMvc
@@ -44,6 +49,20 @@ public abstract class IntegrationTest {
         POSTGRES.start();
     }
 
+    protected static final String APP_URL = "http://localhost:8081";
+    protected static final String SESSION_COOKIE = "payflow_session";
+    protected static final FakeGoogle GOOGLE = new FakeGoogle();
+
+    @DynamicPropertySource
+    static void useFakeGoogle(DynamicPropertyRegistry properties) {
+        properties.add("payflow.google.client-id", () -> FakeGoogle.CLIENT_ID);
+        properties.add("payflow.google.client-secret", () -> FakeGoogle.CLIENT_SECRET);
+        properties.add("payflow.google.authorization-uri", () -> GOOGLE.url() + "/authorize");
+        properties.add("payflow.google.token-uri", () -> GOOGLE.url() + "/token");
+        properties.add("payflow.google.jwk-set-uri", () -> GOOGLE.url() + "/certs");
+        properties.add("payflow.google.issuer-uri", GOOGLE::url);
+    }
+
     @Autowired
     protected MockMvc mvc;
 
@@ -54,11 +73,24 @@ public abstract class IntegrationTest {
     @MockitoSpyBean
     protected Bank bank;
 
-    protected record TestMerchant(UUID id, String email, String token, String apiKeyId, String apiKey) {
+    /** @param session the value of the login cookie */
+    protected record TestMerchant(UUID id, String email, String session, String apiKeyId, String apiKey) {
 
-        public String bearer() {
-            return "Bearer " + token;
+        /** Sends what this merchant's browser would send. */
+        public RequestPostProcessor login() {
+            return browser(session);
         }
+    }
+
+    /** Adds the CSRF cookie and header like the web page does, and the login cookie if there is one. */
+    protected static RequestPostProcessor browser(String session) {
+        return request -> {
+            Cookie csrf = new Cookie("XSRF-TOKEN", "csrf-value");
+            request.setCookies(session == null ? new Cookie[] {csrf}
+                    : new Cookie[] {csrf, new Cookie(SESSION_COOKIE, session)});
+            request.addHeader("X-XSRF-TOKEN", "csrf-value");
+            return request;
+        };
     }
 
     protected static final String PASSWORD = "correct-horse-battery";
@@ -68,19 +100,21 @@ public abstract class IntegrationTest {
         String email = UUID.randomUUID() + "@example.com";
         String merchant = postJson("/auth/register", null, """
                 {"businessName":"Test Shop","email":"%s","password":"%s"}""".formatted(email, PASSWORD), 201);
-        String login = postJson("/auth/login", null, """
-                {"email":"%s","password":"%s"}""".formatted(email, PASSWORD), 200);
-        String token = JsonPath.read(login, "$.accessToken");
-        String key = postJson("/dashboard/api-keys", token, "{\"name\":\"server\"}", 201);
-        return new TestMerchant(UUID.fromString(JsonPath.read(merchant, "$.id")), email, token,
+        String session = logIn(email);
+        String key = postJson("/dashboard/api-keys", session, "{\"name\":\"server\"}", 201);
+        return new TestMerchant(UUID.fromString(JsonPath.read(merchant, "$.id")), email, session,
                 JsonPath.read(key, "$.id"), JsonPath.read(key, "$.key"));
     }
 
-    protected String postJson(String path, String token, String body, int expectedStatus) throws Exception {
-        var request = post(path).contentType(MediaType.APPLICATION_JSON).content(body);
-        if (token != null) {
-            request.header("Authorization", "Bearer " + token);
-        }
+    /** Logs in with the password and returns the value of the login cookie. */
+    protected String logIn(String email) throws Exception {
+        return mvc.perform(post("/auth/login").with(browser(null)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, PASSWORD)))
+                .andExpect(status().isOk()).andReturn().getResponse().getCookie(SESSION_COOKIE).getValue();
+    }
+
+    protected String postJson(String path, String session, String body, int expectedStatus) throws Exception {
+        var request = post(path).with(browser(session)).contentType(MediaType.APPLICATION_JSON).content(body);
         return mvc.perform(request).andExpect(status().is(expectedStatus))
                 .andReturn().getResponse().getContentAsString();
     }

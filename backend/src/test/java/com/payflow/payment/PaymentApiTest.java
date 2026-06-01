@@ -283,11 +283,11 @@ class PaymentApiTest extends IntegrationTest {
         UUID id = paymentId(pay(newOrder(a, 10_000), "k", "SUCCESS"));
 
         mvc.perform(get("/api/v1/payments/" + id).header("X-Api-Key", b.apiKey())).andExpect(status().isNotFound());
-        mvc.perform(get("/dashboard/payments/" + id).header("Authorization", b.bearer()))
+        mvc.perform(get("/dashboard/payments/" + id).with(b.login()))
                 .andExpect(status().isNotFound());
         mvc.perform(get("/api/v1/payments").header("X-Api-Key", b.apiKey()))
                 .andExpect(jsonPath("$.items.length()").value(0));
-        mvc.perform(get("/dashboard/payments").header("Authorization", a.bearer()))
+        mvc.perform(get("/dashboard/payments").with(a.login()))
                 .andExpect(jsonPath("$.items[0].id").value(id.toString()));
     }
 

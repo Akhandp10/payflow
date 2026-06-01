@@ -21,7 +21,7 @@ class OpenApiConfig {
                         .addSecuritySchemes("apiKey", new SecurityScheme()
                                 .type(SecurityScheme.Type.APIKEY).in(SecurityScheme.In.HEADER).name("X-Api-Key"))
                         .addSecuritySchemes("login", new SecurityScheme()
-                                .type(SecurityScheme.Type.HTTP).scheme("bearer").bearerFormat("JWT")));
+                                .type(SecurityScheme.Type.APIKEY).in(SecurityScheme.In.COOKIE).name("payflow_session")));
     }
 
     /** Shows the right credential for each path, matching the security chains. */
