@@ -44,6 +44,10 @@ class PaymentApiTest extends IntegrationTest {
         return ledger.balance(Account.merchantPayable(m.id()));
     }
 
+    private long countEvents(TestMerchant m) {
+        return jdbc.queryForObject("SELECT count(*) FROM outbox_events WHERE merchant_id = ?", Long.class, m.id());
+    }
+
     private void verifyBankCharges(int count) {
         verify(bank, times(count)).charge(any(), anyLong(), any());
     }
@@ -200,6 +204,7 @@ class PaymentApiTest extends IntegrationTest {
 
         assertThat(bodies).containsOnly(bodies.getFirst());
         assertThat(balance(m)).isEqualTo(9_800);
+        assertThat(countEvents(m)).isEqualTo(1);
         assertThat(orderStatus(order)).isEqualTo("PAID");
     }
 
@@ -232,6 +237,7 @@ class PaymentApiTest extends IntegrationTest {
         assertThat(paymentStatuses(order)).containsExactly("PROCESSING");
         assertThat(orderStatus(order)).isEqualTo("CREATED");
         assertThat(balance(m)).isZero();
+        assertThat(countEvents(m)).isZero();
     }
 
     @Test

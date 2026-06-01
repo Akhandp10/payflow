@@ -10,6 +10,8 @@ import com.payflow.ledger.LedgerService;
 import com.payflow.ledger.LedgerTransactionType;
 import com.payflow.order.CheckoutOrder;
 import com.payflow.order.OrderService;
+import com.payflow.outbox.EventType;
+import com.payflow.outbox.OutboxService;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,15 +38,17 @@ class PaymentTransactions {
     private final OrderService orders;
     private final LedgerService ledger;
     private final IdempotencyService idempotency;
+    private final OutboxService outbox;
     private final FeeCalculator fees;
     private final Clock clock;
 
     PaymentTransactions(PaymentRepository payments, OrderService orders, LedgerService ledger,
-            IdempotencyService idempotency, FeeCalculator fees, Clock clock) {
+            IdempotencyService idempotency, OutboxService outbox, FeeCalculator fees, Clock clock) {
         this.payments = payments;
         this.orders = orders;
         this.ledger = ledger;
         this.idempotency = idempotency;
+        this.outbox = outbox;
         this.fees = fees;
         this.clock = clock;
     }
@@ -86,8 +90,10 @@ class PaymentTransactions {
             payment.succeed(clock.instant());
             orders.markPaid(orderId);
             ledger.post(LedgerTransactionType.PAYMENT, paymentId, entriesFor(payment));
+            outbox.append(payment.getMerchantId(), EventType.PAYMENT_SUCCEEDED, PaymentEvent.of(payment));
         } else {
             payment.fail(clock.instant());
+            outbox.append(payment.getMerchantId(), EventType.PAYMENT_FAILED, PaymentEvent.of(payment));
         }
         return idempotency.complete(paymentId, HttpStatus.CREATED.value(), CheckoutPayment.of(payment));
     }

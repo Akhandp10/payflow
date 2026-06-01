@@ -8,6 +8,8 @@ import com.payflow.ledger.Account;
 import com.payflow.ledger.Entry;
 import com.payflow.ledger.LedgerService;
 import com.payflow.ledger.LedgerTransactionType;
+import com.payflow.outbox.EventType;
+import com.payflow.outbox.OutboxService;
 import com.payflow.payment.PaymentService;
 import com.payflow.payment.PaymentView;
 import java.time.Clock;
@@ -29,14 +31,16 @@ class RefundTransactions {
     private final PaymentService payments;
     private final LedgerService ledger;
     private final IdempotencyService idempotency;
+    private final OutboxService outbox;
     private final Clock clock;
 
     RefundTransactions(RefundRepository refunds, PaymentService payments, LedgerService ledger,
-            IdempotencyService idempotency, Clock clock) {
+            IdempotencyService idempotency, OutboxService outbox, Clock clock) {
         this.refunds = refunds;
         this.payments = payments;
         this.ledger = ledger;
         this.idempotency = idempotency;
+        this.outbox = outbox;
         this.clock = clock;
     }
 
@@ -68,6 +72,7 @@ class RefundTransactions {
             ledger.post(LedgerTransactionType.REFUND, refundId, List.of(
                     Entry.debit(Account.merchantPayable(refund.getMerchantId()), refund.getAmount()),
                     Entry.credit(Account.bankClearing(), refund.getAmount())));
+            outbox.append(refund.getMerchantId(), EventType.REFUND_SUCCEEDED, RefundEvent.of(refund));
         } else {
             refund.fail(clock.instant());
         }
