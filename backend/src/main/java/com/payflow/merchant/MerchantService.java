@@ -2,6 +2,7 @@ package com.payflow.merchant;
 
 import com.payflow.common.error.ApiException;
 import com.payflow.common.security.JwtService;
+import com.payflow.ledger.LedgerService;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.Locale;
@@ -23,13 +24,16 @@ class MerchantService {
     private final MerchantRepository merchants;
     private final PasswordEncoder passwords;
     private final JwtService jwt;
+    private final LedgerService ledger;
     private final Clock clock;
     private final String dummyHash;
 
-    MerchantService(MerchantRepository merchants, PasswordEncoder passwords, JwtService jwt, Clock clock) {
+    MerchantService(MerchantRepository merchants, PasswordEncoder passwords, JwtService jwt,
+            LedgerService ledger, Clock clock) {
         this.merchants = merchants;
         this.passwords = passwords;
         this.jwt = jwt;
+        this.ledger = ledger;
         this.clock = clock;
         this.dummyHash = passwords.encode("no-such-merchant");
     }
@@ -47,6 +51,7 @@ class MerchantService {
             // The unique constraint decides, so two simultaneous sign-ups cannot both succeed
             throw ApiException.conflict("Email is already registered");
         }
+        ledger.openMerchantAccount(merchant.getId());
         return new View(merchant.getId(), merchant.getBusinessName(), merchant.getEmail());
     }
 
