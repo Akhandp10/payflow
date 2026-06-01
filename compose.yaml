@@ -19,7 +19,9 @@ services:
     build: ./backend
     profiles: ["app"]
     environment:
-      DATABASE_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-payflow}
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-payflow}
       DB_USER: ${DB_USER:-payflow}
       DB_PASSWORD: ${DB_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:-}

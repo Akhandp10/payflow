@@ -1,97 +1,226 @@
 # PayFlow
 
-A simulated payment gateway: orders, payments, refunds and a double-entry ledger. **No real money and no real payment details.**
+A simulated payment gateway, like a small Razorpay. Merchants create orders, customers pay them on a checkout page, and merchants can refund them. **No real money and no real payment details.**
 
-**Status:** Phase 4 of 5. The backend, checkout page and merchant dashboard work. Load tests, a security review and deployment come next.
+The project is about the hard part of payments: staying correct when requests repeat, overlap, time out or crash halfway.
+
+[![CI](https://github.com/Akhandp10/payflow/actions/workflows/ci.yml/badge.svg)](https://github.com/Akhandp10/payflow/actions/workflows/ci.yml)
+
+| Merchant dashboard | Customer checkout |
+|---|---|
+| ![Dashboard with a balance and a list of payments](docs/images/dashboard.png) | ![Checkout page with three test outcomes](docs/images/checkout.png) |
+
+**Built with** Java 21, Spring Boot 4, PostgreSQL 17, React 19, TypeScript and Tailwind. Tested with JUnit, Testcontainers, Vitest and k6.
+
+## What it guarantees
+
+| Problem | What PayFlow does |
+|---|---|
+| The customer clicks Pay twice, or the browser retries | An `Idempotency-Key` returns the first result instead of paying again |
+| Two payments for one order at the same moment | A row lock lets one through, and a partial unique index in PostgreSQL backs it up |
+| The bank does not answer | The payment stays `PROCESSING`, and a job asks the bank for the real result |
+| Many refunds at once | They queue on the payment, so together they never exceed it |
+| The server crashes after a payment | The webhook event was saved in the same transaction, so it is still sent |
+| A bug tries to record money that does not add up | PostgreSQL refuses to commit a ledger transaction whose debits and credits differ |
 
 ## Run it
 
-Needs Docker.
+You need Docker.
 
 ```bash
-cp .env.example .env        # then fill in DB_PASSWORD and JWT_SECRET
+git clone https://github.com/Akhandp10/payflow.git && cd payflow
+printf 'DB_PASSWORD=%s\nJWT_SECRET=%s\n' "$(openssl rand -hex 16)" "$(openssl rand -hex 32)" > .env
 docker compose --profile app up --build
 ```
 
-Open http://localhost:8081, create an account and create an order. Open its checkout link to pay as a customer.
+Open http://localhost:8081, create an account and create an order. Its checkout link opens the customer's page.
 
-API docs: http://localhost:8080/swagger-ui.html
+The API docs are at http://localhost:8080/swagger-ui.html. `.env.example` lists all settings.
 
-## Try the API
+## Use the API
+
+These commands need [`jq`](https://jqlang.org).
 
 ```bash
 API=http://localhost:8080
 JSON='Content-Type: application/json'
 
+# Create a merchant, log in and create an API key. The full key is shown only once.
 curl -s $API/auth/register -H "$JSON" \
   -d '{"businessName":"My Shop","email":"me@example.com","password":"a-long-password"}'
+TOKEN=$(curl -s $API/auth/login -H "$JSON" \
+  -d '{"email":"me@example.com","password":"a-long-password"}' | jq -r .accessToken)
+KEY=$(curl -s $API/dashboard/api-keys -H "Authorization: Bearer $TOKEN" -H "$JSON" \
+  -d '{"name":"server"}' | jq -r .key)
 
-# Copy accessToken from the response
-curl -s $API/auth/login -H "$JSON" -d '{"email":"me@example.com","password":"a-long-password"}'
+# Create an order of 10000 paise = 100 rupees. Repeat the command: you get the same order.
+ORDER=$(curl -s $API/api/v1/orders -H "X-Api-Key: $KEY" -H 'Idempotency-Key: order-1' -H "$JSON" \
+  -d '{"amount":10000,"receipt":"R-1"}')
 
-# Copy key from the response. It is shown only once.
-curl -s $API/dashboard/api-keys -H "Authorization: Bearer $TOKEN" -H "$JSON" -d '{"name":"server"}'
+# Pay it as the customer. The outcome can be SUCCESS, DECLINE or TIMEOUT.
+PAYMENT=$(curl -s $API/checkout/$(echo "$ORDER" | jq -r .checkoutToken)/payments \
+  -H 'Idempotency-Key: pay-1' -H "$JSON" -d '{"outcome":"SUCCESS"}')
 
-# 10000 paise = 100 rupees. Run it twice: the second call returns the same order.
-curl -si $API/api/v1/orders -H "X-Api-Key: $KEY" -H 'Idempotency-Key: order-1' -H "$JSON" \
-  -d '{"amount":10000,"receipt":"R-1"}'
-```
+# Refund part of it
+curl -s $API/api/v1/payments/$(echo "$PAYMENT" | jq -r .id)/refunds -H "X-Api-Key: $KEY" \
+  -H 'Idempotency-Key: refund-1' -H "$JSON" -d '{"amount":4000}'
 
-Pay the order, then refund part of it:
-
-```bash
-# Copy checkoutToken from the order. outcome: SUCCESS, DECLINE or TIMEOUT
-curl -s $API/checkout/$ORDER_TOKEN/payments -H 'Idempotency-Key: pay-1' -H "$JSON" -d '{"outcome":"SUCCESS"}'
-
-# Copy id from the payment
-curl -s $API/api/v1/payments/$PAYMENT_ID/refunds -H "X-Api-Key: $KEY" -H 'Idempotency-Key: refund-1' \
-  -H "$JSON" -d '{"amount":4000}'
-
-# 9800 after the 2% fee, minus the 4000 refund = 5800
+# 10000 minus the 2% fee, minus the refund = 5800
 curl -s $API/dashboard/balance -H "Authorization: Bearer $TOKEN"
 ```
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Merchant["Merchant's browser"] --> Web
+    Customer["Customer's browser"] --> Web
+    Web["Nginx<br/>React app"] -- "login token or<br/>order token" --> App
+    Server["Merchant's server"] -- "API key" --> App
+
+    subgraph App["PayFlow backend (one Spring Boot app)"]
+        direction TB
+        Modules["merchant · order · payment · refund<br/>ledger · idempotency · outbox · bank"]
+        Jobs["Background jobs<br/>reconciliation · order expiry · outbox"]
+    end
+
+    App --> DB[(PostgreSQL)]
+    Jobs -. "events, off by default" .-> Hookline["Hookline<br/>webhook service"]
+    Hookline -.-> Server
+```
+
+It is one application with separate modules. Each module offers a small public service and keeps its tables to itself.
+
+### A payment, step by step
+
+```mermaid
+sequenceDiagram
+    participant C as Customer
+    participant P as PayFlow
+    participant D as PostgreSQL
+    participant B as Fake bank
+
+    C->>P: Pay (Idempotency-Key)
+    rect rgb(225, 240, 236)
+    Note over P,D: Transaction 1
+    P->>D: save key, lock order, insert payment PROCESSING
+    end
+    P->>B: charge (reference = payment ID)
+    Note over P,B: no transaction is open here
+    alt the bank answers
+        B-->>P: approved or declined
+        rect rgb(225, 240, 236)
+        Note over P,D: Transaction 2
+        P->>D: payment result, order status, ledger entries,<br/>webhook event and saved response
+        end
+        P-->>C: 201 with the result
+    else the bank times out
+        P-->>C: 202, still PROCESSING
+        P->>B: later: what happened to this reference?
+        B-->>P: the real result
+        P->>D: Transaction 2, exactly as above
+    end
+```
+
+## Design decisions
+
+**Two transactions around the bank call.** One transaction for everything would hold a database connection and row locks while a slow bank answers. The load test below shows the difference. The cost is a payment that can be left `PROCESSING`, which is why the reconciliation job exists.
+
+**A timeout is not a failure.** The bank may have taken the money. If it never saw the request, PayFlow first cancels the reference at the bank and only then marks the payment failed. Otherwise a late request could still charge the customer.
+
+**The database enforces the rules too.** Unique indexes, checks and triggers protect the data even if the Java code has a bug: one active payment per order, balanced and append-only ledger, one ledger transaction per payment.
+
+**Balances are calculated, not stored.** A balance is the sum of its ledger entries, so it can never disagree with them. For a very busy merchant this would need saved snapshots.
+
+**Webhook events use an outbox.** The event is a row saved with the payment. A worker claims events with `FOR UPDATE SKIP LOCKED` and a two-minute lease, so workers never wait for each other and a crashed worker's events are picked up again. Events are sent at least once, always with the same `Idempotency-Key`.
+
+**Money is always whole paise.** `BIGINT` in PostgreSQL and `long` in Java. The API rejects `100.5`, and the browser converts rupees by joining digits, never by multiplying decimals.
+
+**Passwords use BCrypt, API keys use SHA-256.** Passwords can be guessed, so checking one must be slow. An API key is 256 random bits, so a fast hash is safe, and it can be looked up directly.
+
+**Another merchant's record is a 404.** The merchant ID always comes from the login or API key, never from the request.
 
 ## Background jobs
 
 | Job | Runs every | What it does |
 |---|---|---|
-| Reconciliation | 30 seconds | Asks the bank for the real result of payments and refunds that timed out |
-| Order expiry | 1 minute | Expires unpaid orders after 30 minutes, unless a payment is still in progress |
-| Outbox | 2 seconds | Sends saved events to Hookline (off by default) |
+| Reconciliation | 30 seconds | Finds the real result of payments and refunds that timed out |
+| Order expiry | 1 minute | Expires unpaid orders after 30 minutes, unless a payment is in progress |
+| Outbox | 2 seconds | Sends events to Hookline, if it is enabled |
 
-Try it: pay an order with `{"outcome":"TIMEOUT"}`. It stays `PROCESSING`, and within about 90 seconds it becomes `SUCCEEDED`.
+Try it: choose "Let the bank time out" at checkout. The page updates by itself in about 90 seconds.
 
 ## Webhook events
 
-`payment.succeeded`, `payment.failed` and `refund.succeeded` are saved in the same database transaction as the change itself, then sent to [Hookline](https://github.com/Akhandp10/hookline), which delivers them to merchants.
+`payment.succeeded`, `payment.failed` and `refund.succeeded` go to [Hookline](https://github.com/Akhandp10/hookline), my webhook delivery service. The merchant ID is sent as Hookline's `tenantId`, so one merchant's events never reach another.
 
-- **Off by default.** Events wait in the database until you set `HOOKLINE_ENABLED=true`, `HOOKLINE_URL` (including `/api/v1`) and `HOOKLINE_API_KEY`.
-- The merchant ID is sent as Hookline's `tenantId`. Hookline must support `tenantId`: an older version ignores it and would send every merchant's events to all endpoints.
-- A merchant's endpoint must be created in Hookline with the same `tenantId`. PayFlow does not manage endpoints.
-- An event can be sent more than once, always with the same `Idempotency-Key`, and events can arrive out of order.
-- After 20 failed attempts an event is marked `FAILED`. To send it again:
+This is **off by default**, and events wait in the database until it is turned on. It has been tested against a mock server, not yet against a running Hookline. [docs/deployment.md](docs/deployment.md#turning-on-hookline) explains how to turn it on.
+
+Events can arrive twice or out of order. After 20 failed attempts an event is marked `FAILED`. To send those again:
 
 ```sql
 UPDATE outbox_events SET status = 'PENDING', attempts = 0, available_at = now() WHERE status = 'FAILED';
 ```
 
-## Test it
+## Tests
 
-Needs Docker and Java 21. Tests run against a real PostgreSQL.
+172 backend tests, most of them against a real PostgreSQL, and 60 frontend tests. The most important ones:
+
+- 100 simultaneous requests with the same key create one payment and one bank call
+- 50 simultaneous payments with different keys pay an order once
+- 50 parallel refunds never exceed the payment
+- PostgreSQL itself rejects an unbalanced ledger transaction, even from raw SQL
+- An event is still sent after a crash between saving and publishing
+- A payment that timed out gets the bank's real result
+- Every endpoint needs a login unless it is on a short list of public ones
+
+For the concurrency tests, I removed the locks in a copy of the project to make sure the tests then fail.
 
 ```bash
-export JAVA_HOME=$(/usr/libexec/java_home -v 21)   # macOS
-cd backend && ./mvnw verify
+export JAVA_HOME=$(/usr/libexec/java_home -v 21)   # macOS. Needs Java 21 and Docker
+(cd backend && ./mvnw verify)
+
+(cd frontend && npm ci && npm run check)           # needs Node 24
 ```
 
-The frontend needs Node 24:
+## Load tests
 
-```bash
-cd frontend && npm ci && npm run check
-```
+Measured with k6 on one MacBook with an Apple M2, where k6, PayFlow and PostgreSQL shared Docker's 8 CPUs and 8 GB of memory. The numbers are useful for comparing designs. They do not predict speed in production.
 
-## Frontend notes
+Each test ran 3 times on a fresh database, for 20 seconds after a 10-second warm-up. The table shows the middle run.
 
-- **Login token:** kept in `sessionStorage`, so it survives a refresh and is gone when the tab closes. Injected JavaScript could read it, so Nginx sends a Content Security Policy that allows only the app's own scripts. An `HttpOnly` cookie would be safer against that, but would need CSRF protection.
-- **Safe retries:** if the network fails, trying again sends the same `Idempotency-Key`, so nobody pays or refunds twice.
-- **Known limit:** the frontend tests use a fake server. No automated test runs the pages against the real backend.
+| Test | Users | Payments per second | Pay p50 | Pay p95 | Pay p99 | Failed |
+|---|---|---|---|---|---|---|
+| Create an order and pay it, instant bank | 50 | 1,564 | 16.5 ms | 40.9 ms | 58.4 ms | 0% |
+| The same, bank takes 200 ms | 100 | 474 | 205.9 ms | 220.4 ms | 240.7 ms | 0% |
+
+**What the second row shows:** the app has 10 database connections. If each payment held one during the 200 ms bank call, 50 payments per second would be the maximum. PayFlow reached 474, and what limited it was the number of test users, who each wait for the bank.
+
+**Duplicates:** 500 orders were each paid 20 times with the same key by 100 users at once. All 10,000 requests got a valid answer, and exactly 500 payments were made.
+
+After every run, [`verify.sql`](load-tests/verify.sql) checked the data in 8 ways, such as balanced ledger, no order paid twice, and agreement with the bank. It found 0 problems in all 9 runs.
+
+Run them yourself with `load-tests/run.sh`. It needs only Docker and takes about 12 minutes.
+
+## Security
+
+- API keys and passwords are stored only as hashes. API keys can be revoked.
+- Failed logins are limited per email, and logins and sign-ups per network address.
+- Request bodies over 64 KB are refused.
+- Nginx sends a Content Security Policy that allows only the app's own scripts.
+- Containers do not run as root, and security updates are installed when the images are built.
+
+## Trade-offs and known limits
+
+- **The login token is in `sessionStorage`.** Injected JavaScript could read it. An `HttpOnly` cookie would be safer against that, but would need CSRF protection.
+- **A login token cannot be revoked.** Logging out deletes it in the browser, but it stays valid for up to 60 minutes.
+- **Login limits are kept in memory.** Several servers would count separately. Someone could also lock another person's email out for 15 minutes by entering wrong passwords.
+- **Emails are not verified**, and sign-up reveals whether an email is already registered.
+- **The app's database user owns the tables**, so it could disable the ledger triggers. A real system would use a separate user for migrations.
+- **Old events and idempotency keys are never deleted.** A real system would clean them up.
+- **No automated test runs the pages against the real backend.** The frontend tests use a fake server, and I checked the full flow in a browser by hand.
+- **One login per merchant**, INR only, and no disputes or settlements.
+
+## Deployment
+
+`render.yaml` sets everything up on Render. It has not been deployed yet. See [docs/deployment.md](docs/deployment.md).

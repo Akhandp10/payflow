@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs every load test 3 times, each on a fresh database, and checks the data afterwards.
-# Usage: load-tests/run.sh          Needs Docker. Takes about 8 minutes. Close other programs first.
+# Usage: load-tests/run.sh          Needs Docker. Takes about 12 minutes. Close other programs first.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

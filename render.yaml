@@ -1,0 +1,43 @@
+# Render Blueprint. Steps and limits: docs/deployment.md
+databases:
+  - name: payflow-db
+    plan: free
+    region: singapore
+    postgresMajorVersion: "17"
+    ipAllowList: [] # only Render's private network may connect
+
+services:
+  - type: web
+    name: payflow-api
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: backend
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: DB_HOST
+        fromDatabase: { name: payflow-db, property: host }
+      - key: DB_PORT
+        fromDatabase: { name: payflow-db, property: port }
+      - key: DB_NAME
+        fromDatabase: { name: payflow-db, property: database }
+      - key: DB_USER
+        fromDatabase: { name: payflow-db, property: user }
+      - key: DB_PASSWORD
+        fromDatabase: { name: payflow-db, property: password }
+      - key: JWT_SECRET
+        generateValue: true
+      - key: HOOKLINE_ENABLED
+        value: "false"
+
+  - type: web
+    name: payflow
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: frontend
+    healthCheckPath: /
+    envVars:
+      # The public address, because free Render services cannot receive private network traffic
+      - key: BACKEND_URL
+        fromService: { type: web, name: payflow-api, envVarKey: RENDER_EXTERNAL_URL }
