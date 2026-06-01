@@ -3,6 +3,8 @@ package com.payflow.refund;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
@@ -32,6 +34,9 @@ class RefundApiTest extends IntegrationTest {
 
     @Autowired
     RefundTransactions transactions;
+
+    @Autowired
+    RefundReconciliationJob reconciliation;
 
     @Autowired
     LedgerService ledger;
@@ -194,5 +199,42 @@ class RefundApiTest extends IntegrationTest {
         mvc.perform(get("/dashboard/payments/" + payment + "/refunds").header("Authorization", a.bearer()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
         assertThat(balance(a)).isEqualTo(9_700);
+    }
+
+    /** The bank did the refund, but its answer was lost. */
+    @Test
+    void reconciliationFinishesATimedOutRefund() throws Exception {
+        TestMerchant m = newMerchant();
+        String payment = paidPayment(m);
+        doAnswer(call -> {
+            call.callRealMethod();
+            throw new BankTimeoutException(call.getArgument(0));
+        }).when(bank).refund(any(), anyLong());
+        refund(m, payment, "r", "4000");
+        jdbc.update("UPDATE refunds SET created_at = now() - interval '2 minutes' WHERE payment_id = ?::uuid", payment);
+
+        reconciliation.reconcile();
+        reconciliation.reconcile();
+
+        assertThat(succeededTotal(payment)).isEqualTo(4_000);
+        assertThat(balance(m)).isEqualTo(5_800);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox_events WHERE merchant_id = ? "
+                + "AND type = 'refund.succeeded'", Long.class, m.id())).isEqualTo(1);
+    }
+
+    @Test
+    void refundTheBankNeverSawIsCancelledAndFreesItsAmount() throws Exception {
+        TestMerchant m = newMerchant();
+        String payment = paidPayment(m);
+        doThrow(new BankTimeoutException(UUID.randomUUID())).when(bank).refund(any(), anyLong());
+        refund(m, payment, "r1", "10000");
+        doCallRealMethod().when(bank).refund(any(), anyLong());
+        jdbc.update("UPDATE refunds SET created_at = now() - interval '11 minutes' WHERE payment_id = ?::uuid", payment);
+
+        reconciliation.reconcile();
+
+        assertThat(refund(m, payment, "r1", "10000").getContentAsString()).contains("FAILED");
+        assertThat(balance(m)).isEqualTo(9_800);
+        assertThat(refund(m, payment, "r2", "10000").getContentAsString()).contains("SUCCEEDED");
     }
 }

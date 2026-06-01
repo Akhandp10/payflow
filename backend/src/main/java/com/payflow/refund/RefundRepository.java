@@ -1,6 +1,7 @@
 package com.payflow.refund;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -15,6 +16,10 @@ interface RefundRepository extends Repository<Refund, UUID> {
 
     /** For internal steps only. */
     Optional<Refund> findById(UUID id);
+
+    /** For the reconciliation job: the next batch after the given ID. */
+    List<Refund> findTop100ByStatusAndCreatedAtBeforeAndIdGreaterThanOrderById(
+            RefundStatus status, Instant createdBefore, UUID after);
 
     List<Refund> findByPaymentIdAndMerchantIdOrderByCreatedAtDesc(UUID paymentId, UUID merchantId);
 

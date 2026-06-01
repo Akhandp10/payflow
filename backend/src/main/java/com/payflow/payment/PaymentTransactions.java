@@ -28,7 +28,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 class PaymentTransactions {
 
-    private static final Set<PaymentStatus> ACTIVE = Set.of(PaymentStatus.PROCESSING, PaymentStatus.SUCCEEDED);
+    /** The payment has taken the money, or still may. */
+    static final Set<PaymentStatus> ACTIVE = Set.of(PaymentStatus.PROCESSING, PaymentStatus.SUCCEEDED);
 
     /** Everything that makes two payment requests "the same". */
     private record Fingerprint(UUID orderId, Bank.TestOutcome outcome) {

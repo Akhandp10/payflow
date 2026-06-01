@@ -1,5 +1,7 @@
 package com.payflow.bank;
 
+import java.sql.Types;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -41,8 +43,32 @@ class FakeBank implements Bank {
         return record(reference, "REFUND", amount, Result.APPROVED);
     }
 
+    @Override
+    public Optional<Result> findResult(UUID reference) {
+        requireNoTransaction();
+        return find(reference).map(Operation::result);
+    }
+
+    @Override
+    public Result cancel(UUID reference) {
+        requireNoTransaction();
+        return insertOrFind(reference, "CANCEL", null, Result.DECLINED).result();
+    }
+
     private Result record(UUID reference, String type, long amount, Result result) {
         requireNoTransaction();
+        Operation first = insertOrFind(reference, type, amount, result);
+        if (first.type().equals("CANCEL")) {
+            return first.result(); // the request arrived after it was cancelled
+        }
+        if (!first.type().equals(type) || first.amount() != amount) {
+            throw new IllegalArgumentException("Reference was already used for a different operation: " + reference);
+        }
+        return first.result();
+    }
+
+    /** The primary key decides which operation came first, even if two arrive together. */
+    private Operation insertOrFind(UUID reference, String type, Long amount, Result result) {
         jdbc.sql("""
                 INSERT INTO fake_bank.operations (reference, type, amount, result)
                 VALUES (:reference, :type, :amount, :result)
@@ -50,18 +76,18 @@ class FakeBank implements Bank {
                 """)
                 .param("reference", reference)
                 .param("type", type)
-                .param("amount", amount)
+                .param("amount", amount, Types.BIGINT)
                 .param("result", result.name())
                 .update();
-        Operation first = jdbc.sql("SELECT type, amount, result FROM fake_bank.operations WHERE reference = :reference")
+        return find(reference).orElseThrow();
+    }
+
+    private Optional<Operation> find(UUID reference) {
+        return jdbc.sql("SELECT type, amount, result FROM fake_bank.operations WHERE reference = :reference")
                 .param("reference", reference)
                 .query((rs, row) -> new Operation(
                         rs.getString("type"), rs.getLong("amount"), Result.valueOf(rs.getString("result"))))
-                .single();
-        if (!first.type().equals(type) || first.amount() != amount) {
-            throw new IllegalArgumentException("Reference was already used for a different operation: " + reference);
-        }
-        return first.result();
+                .optional();
     }
 
     /** A slow bank must never keep a database connection and its locks waiting. */

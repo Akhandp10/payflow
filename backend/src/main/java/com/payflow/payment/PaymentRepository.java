@@ -1,7 +1,9 @@
 package com.payflow.payment;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
@@ -23,6 +25,10 @@ interface PaymentRepository extends Repository<Payment, UUID> {
     Optional<Payment> findById(UUID id);
 
     boolean existsByOrderIdAndStatusIn(UUID orderId, Collection<PaymentStatus> statuses);
+
+    /** For the reconciliation job: the next batch after the given ID. */
+    List<Payment> findTop100ByStatusAndCreatedAtBeforeAndIdGreaterThanOrderById(
+            PaymentStatus status, Instant createdBefore, UUID after);
 
     @Query("select p.orderId from Payment p where p.id = :id")
     Optional<UUID> findOrderId(UUID id);

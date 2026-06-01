@@ -1,5 +1,6 @@
 package com.payflow.bank;
 
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -25,4 +26,13 @@ public interface Bank {
     Result charge(UUID reference, long amount, TestOutcome outcome);
 
     Result refund(UUID reference, long amount);
+
+    /** What happened to this reference, or empty if the bank has never seen it. */
+    Optional<Result> findResult(UUID reference);
+
+    /**
+     * Makes sure an unseen reference can never move money: the bank will decline it from now on.
+     * If the reference was already processed, nothing changes and its real result is returned.
+     */
+    Result cancel(UUID reference);
 }

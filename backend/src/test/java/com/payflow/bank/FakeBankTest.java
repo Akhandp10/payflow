@@ -49,4 +49,28 @@ class FakeBankTest extends IntegrationTest {
                 s -> bank.charge(UUID.randomUUID(), 100, Bank.TestOutcome.SUCCESS)))
                 .hasMessage("Never call the bank inside a database transaction");
     }
+
+    @Test
+    void findResultKnowsOnlyWhatTheBankHasSeen() {
+        UUID reference = UUID.randomUUID();
+        assertThat(bank.findResult(reference)).isEmpty();
+        bank.charge(reference, 100, Bank.TestOutcome.DECLINE);
+        assertThat(bank.findResult(reference)).contains(Bank.Result.DECLINED);
+    }
+
+    @Test
+    void cancelledReferenceCanNeverMoveMoney() {
+        UUID reference = UUID.randomUUID();
+        assertThat(bank.cancel(reference)).isEqualTo(Bank.Result.DECLINED);
+        assertThat(bank.charge(reference, 100, Bank.TestOutcome.SUCCESS)).isEqualTo(Bank.Result.DECLINED);
+        assertThat(bank.findResult(reference)).contains(Bank.Result.DECLINED);
+    }
+
+    @Test
+    void cancellingAProcessedReferenceReturnsItsRealResult() {
+        UUID reference = UUID.randomUUID();
+        bank.charge(reference, 100, Bank.TestOutcome.SUCCESS);
+        assertThat(bank.cancel(reference)).isEqualTo(Bank.Result.APPROVED);
+        assertThat(bank.findResult(reference)).contains(Bank.Result.APPROVED);
+    }
 }
