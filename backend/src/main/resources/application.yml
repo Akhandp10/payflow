@@ -1,0 +1,33 @@
+spring:
+  application:
+    name: payflow
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5434/payflow}
+    username: ${DB_USER:payflow}
+    password: ${DB_PASSWORD:}
+  jpa:
+    # Flyway owns the schema; Hibernate only checks that entities match it
+    hibernate.ddl-auto: validate
+    # Otherwise a database connection stays tied up for the whole HTTP request
+    open-in-view: false
+  jackson:
+    deserialization:
+      # 100.5 paise must be an error, not silently become 100
+      accept-float-as-int: false
+      fail-on-unknown-properties: true
+    mapper:
+      # "100" (text) is not a number
+      allow-coercion-of-scalars: false
+  mvc:
+    problemdetails:
+      enabled: true
+
+management:
+  endpoints.web.exposure.include: health
+
+payflow:
+  jwt:
+    secret: ${JWT_SECRET:}
+    ttl: 60m
+  order:
+    expires-after: 30m
