@@ -62,6 +62,10 @@ class Order {
         return id;
     }
 
+    UUID getMerchantId() {
+        return merchantId;
+    }
+
     long getAmount() {
         return amount;
     }

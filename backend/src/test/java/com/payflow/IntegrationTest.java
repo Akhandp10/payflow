@@ -4,13 +4,24 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import com.payflow.bank.Bank;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.function.IntFunction;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
@@ -35,6 +46,10 @@ public abstract class IntegrationTest {
 
     @Autowired
     protected JdbcTemplate jdbc;
+
+    /** The real fake bank, but tests can count its calls or replace an answer. */
+    @MockitoSpyBean
+    protected Bank bank;
 
     protected record TestMerchant(UUID id, String email, String token, String apiKeyId, String apiKey) {
 
@@ -65,5 +80,46 @@ public abstract class IntegrationTest {
         }
         return mvc.perform(request).andExpect(status().is(expectedStatus))
                 .andReturn().getResponse().getContentAsString();
+    }
+
+    protected record TestOrder(String id, String token) {
+    }
+
+    protected TestOrder newOrder(TestMerchant m, long amount) throws Exception {
+        String body = mvc.perform(post("/api/v1/orders").header("X-Api-Key", m.apiKey())
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"amount\":" + amount + "}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return new TestOrder(JsonPath.read(body, "$.id"), JsonPath.read(body, "$.checkoutToken"));
+    }
+
+    protected MockHttpServletResponse pay(TestOrder order, String key, String outcome) throws Exception {
+        return mvc.perform(post("/checkout/" + order.token() + "/payments").header("Idempotency-Key", key)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"outcome\":\"" + outcome + "\"}"))
+                .andReturn().getResponse();
+    }
+
+    /** Runs all tasks at the same moment, one thread each, and returns their results. */
+    protected static <R> List<R> runTogether(int count, IntFunction<Callable<R>> task) throws Exception {
+        CountDownLatch ready = new CountDownLatch(count);
+        CountDownLatch go = new CountDownLatch(1);
+        List<Future<R>> futures = new ArrayList<>();
+        try (ExecutorService pool = Executors.newFixedThreadPool(count)) {
+            for (int i = 0; i < count; i++) {
+                Callable<R> work = task.apply(i);
+                futures.add(pool.submit(() -> {
+                    ready.countDown();
+                    go.await();
+                    return work.call();
+                }));
+            }
+            ready.await();
+            go.countDown();
+        }
+        List<R> results = new ArrayList<>();
+        for (Future<R> future : futures) {
+            results.add(future.get());
+        }
+        return results;
     }
 }

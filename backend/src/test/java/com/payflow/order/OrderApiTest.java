@@ -12,10 +12,6 @@ import com.payflow.IntegrationTest;
 import com.payflow.idempotency.IdempotencyService;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -143,32 +139,16 @@ class OrderApiTest extends IntegrationTest {
     @Test
     void hundredSimultaneousDuplicatesCreateOneOrder() throws Exception {
         TestMerchant m = newMerchant();
-        int requests = 100;
-        CountDownLatch ready = new CountDownLatch(requests);
-        CountDownLatch go = new CountDownLatch(1);
-        List<Future<MockHttpServletResponse>> futures = new ArrayList<>();
-
-        try (ExecutorService pool = Executors.newFixedThreadPool(requests)) {
-            for (int i = 0; i < requests; i++) {
-                futures.add(pool.submit(() -> {
-                    ready.countDown();
-                    go.await();
-                    return create(m, "same-key", BODY);
-                }));
-            }
-            ready.await();
-            go.countDown();
-        }
+        List<MockHttpServletResponse> responses = runTogether(100, i -> () -> create(m, "same-key", BODY));
 
         List<String> bodies = new ArrayList<>();
         int originals = 0;
-        for (Future<MockHttpServletResponse> future : futures) {
-            MockHttpServletResponse response = future.get();
+        for (MockHttpServletResponse response : responses) {
             assertThat(response.getStatus()).isEqualTo(201);
             bodies.add(response.getContentAsString());
             originals += response.getHeader("Idempotent-Replayed") == null ? 1 : 0;
         }
-        assertThat(bodies).hasSize(requests).containsOnly(bodies.getFirst());
+        assertThat(bodies).hasSize(100).containsOnly(bodies.getFirst());
         assertThat(originals).isEqualTo(1);
         assertThat(countOrders(m)).isEqualTo(1);
     }
