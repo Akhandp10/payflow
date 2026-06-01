@@ -12,6 +12,8 @@ const PAY = 'POST /checkout/tok/payments';
 function checkout(changes: Partial<Checkout> = {}): { body: Checkout } {
   return {
     body: {
+      orderId: 'c07b91f4-1111',
+      receipt: 'INV-1048',
       businessName: 'Chai Shop',
       amount: 10_050,
       status: 'CREATED',
@@ -28,6 +30,11 @@ const open = () => openApp('/pay/tok');
 
 const button = (name: RegExp) => screen.findByRole('button', { name });
 
+async function pay(outcome: 'Success' | 'Decline' | 'Timeout') {
+  await userEvent.click(await screen.findByRole('radio', { name: new RegExp(outcome) }));
+  await userEvent.click(await button(/^Pay ₹100\.50$/));
+}
+
 beforeEach(() => queryClient.clear());
 afterEach(() => vi.useRealTimers());
 
@@ -37,7 +44,9 @@ describe('what the customer sees', () => {
     open();
     expect(await screen.findByText('Chai Shop')).toBeVisible();
     expect(screen.getByRole('heading', { name: '₹100.50' })).toBeVisible();
-    expect(screen.getByText('Test mode, no real money')).toBeVisible();
+    expect(screen.getByText('Test mode')).toBeVisible();
+    expect(screen.getByText(/No real money moves/)).toBeVisible();
+    expect(screen.getByText('Order c07b91f4, receipt INV-1048')).toBeVisible();
     expect(screen.queryByRole('textbox')).toBeNull();
   });
 
@@ -48,7 +57,7 @@ describe('what the customer sees', () => {
     fakeServer({ [VIEW]: checkout({ status }) });
     open();
     expect(await screen.findByRole('heading', { name: title })).toBeVisible();
-    expect(screen.queryByRole('button', { name: /pay|declined|time out/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /pay/i })).toBeNull();
   });
 
   it('explains an unknown link', async () => {
@@ -75,7 +84,7 @@ describe('paying', () => {
       return { status: 201, body: attempt('SUCCEEDED') };
     };
     open();
-    await userEvent.click(await button(/pay successfully/i));
+    await pay('Success');
     expect(await screen.findByText('Payment successful')).toBeVisible();
     expect(server.sent('POST', '/checkout/tok/payments')[0]?.body).toEqual({ outcome: 'SUCCESS' });
     expect(server.requests.every((r) => r.credentials === 'omit')).toBe(true);
@@ -84,12 +93,12 @@ describe('paying', () => {
   it('uses the same key again after a network failure, even after a reload', async () => {
     const server = fakeServer({ [VIEW]: checkout(), [PAY]: 'network error' });
     const page = open();
-    await userEvent.click(await button(/pay successfully/i));
+    await pay('Success');
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach PayFlow');
-    await userEvent.click(await button(/pay successfully/i));
+    await pay('Success');
     page.unmount();
     open();
-    await userEvent.click(await button(/pay successfully/i));
+    await pay('Success');
 
     const keys = server.sent('POST', '/checkout/tok/payments').map((r) => r.headers['Idempotency-Key']);
     expect(keys).toHaveLength(3);
@@ -103,9 +112,9 @@ describe('paying', () => {
       return { status: 201, body: attempt('FAILED') };
     };
     open();
-    await userEvent.click(await button(/get declined/i));
+    await pay('Decline');
     expect(await screen.findByRole('alert')).toHaveTextContent('No money was taken');
-    await userEvent.click(await button(/get declined/i));
+    await pay('Decline');
 
     const keys = server.sent('POST', '/checkout/tok/payments').map((r) => r.headers['Idempotency-Key']);
     expect(new Set(keys).size).toBe(2);
@@ -114,7 +123,7 @@ describe('paying', () => {
   it('shows the reason when the server refuses', async () => {
     fakeServer({ [VIEW]: checkout(), [PAY]: { status: 409, body: { detail: 'Order has expired' } } });
     open();
-    await userEvent.click(await button(/pay successfully/i));
+    await pay('Success');
     expect(await screen.findByRole('alert')).toHaveTextContent('Order has expired');
   });
 });
@@ -127,7 +136,7 @@ describe('waiting for the bank', () => {
     open();
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(screen.getByText('Waiting for the bank')).toBeVisible();
-    expect(screen.queryByRole('button', { name: /pay|declined|time out/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /pay/i })).toBeNull();
 
     server.routes[VIEW] = 'network error';
     await act(() => vi.advanceTimersByTimeAsync(3050));
