@@ -28,9 +28,9 @@ interface Options {
 /** Every request to the backend goes through here. Failures are always an ApiError. */
 export async function api<T>(path: string, options: Options = {}): Promise<T> {
   const headers: Record<string, string> = {};
-  // Only the dashboard needs the login. The public checkout page never sends it.
-  const needsLogin = path.startsWith('/dashboard/');
-  if (needsLogin) headers['Authorization'] = `Bearer ${session.get() ?? ''}`;
+  const method = options.method ?? 'GET';
+  const usesLogin = path.startsWith('/dashboard/') || path.startsWith('/auth/');
+  if (usesLogin && method !== 'GET') headers['X-XSRF-TOKEN'] = await csrfToken();
   if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey;
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
 
@@ -38,8 +38,10 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
   let text: string;
   try {
     response = await fetch(path, {
-      method: options.method ?? 'GET',
+      method,
       headers,
+      // The public checkout page never sends the merchant's login cookie
+      credentials: usesLogin ? 'same-origin' : 'omit',
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
       signal: options.signal,
     });
@@ -51,10 +53,20 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
   if (response.ok) {
     return (text ? JSON.parse(text) : undefined) as T;
   }
-  if (response.status === 401 && needsLogin) {
-    session.set(null); // expired or invalid: RequireLogin then shows the login page
+  if (response.status === 401 && path.startsWith('/dashboard/')) {
+    session.set({ status: 'LOGGED_OUT', expired: true }); // RequireLogin then shows the login page
   }
   throw toError(response.status, text);
+}
+
+/**
+ * Browsers send cookies by themselves, even for requests that another website starts. Only our own
+ * page can read this cookie and copy it into a header, which proves where the request came from.
+ */
+async function csrfToken(): Promise<string> {
+  const read = () => /(?:^|; )XSRF-TOKEN=([^;]*)/.exec(document.cookie)?.[1];
+  if (!read()) await fetch('/auth/session').catch(() => undefined); // the answer sets the cookie
+  return read() ?? '';
 }
 
 function toError(status: number, text: string): ApiError {

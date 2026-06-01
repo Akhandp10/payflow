@@ -1,15 +1,18 @@
-import { Navigate, NavLink, Outlet, useOutletContext } from 'react-router';
-import { session, useToken } from '../api/session';
+import { Navigate, NavLink, Outlet, useLocation, useOutletContext } from 'react-router';
+import { logOut } from '../api/auth';
+import { useSession } from '../api/session';
 import type { Balance, Merchant } from '../api/types';
-import { Button, Logo } from '../components/ui';
+import { Button, ErrorNote, Logo } from '../components/ui';
 import { formatPaise } from '../lib/money';
 import { useApi } from '../lib/useApi';
+import { useSubmit } from '../lib/useSubmit';
 
 const PAGES = [
   ['/orders', 'Orders'],
   ['/payments', 'Payments'],
   ['/refunds', 'Refunds'],
   ['/api-keys', 'API keys'],
+  ['/settings', 'Settings'],
 ] as const;
 
 export interface DashboardContext {
@@ -19,14 +22,21 @@ export interface DashboardContext {
 
 export const useDashboard = () => useOutletContext<DashboardContext>();
 
-/** Everything behind the login. Losing the token, for example after a 401, leads to the login page. */
+/** Everything behind the login. When the login ends, for example after a 401, this leads to the login page. */
 export function RequireLogin() {
-  return useToken() ? <DashboardLayout /> : <Navigate to="/login" replace />;
+  const { status, expired } = useSession();
+  const { pathname } = useLocation();
+  if (status === 'LOGGED_IN') return <DashboardLayout />;
+  if (status === 'ONBOARDING') return <Navigate to="/welcome" replace />;
+  const params = new URLSearchParams({ next: pathname });
+  if (expired) params.set('error', 'session_expired');
+  return <Navigate to={`/login?${params}`} replace />;
 }
 
 function DashboardLayout() {
   const merchant = useApi<Merchant>('/dashboard/me');
   const balance = useApi<Balance>('/dashboard/balance');
+  const leaving = useSubmit();
 
   return (
     <div className="mx-auto max-w-5xl px-4 pb-12">
@@ -34,11 +44,12 @@ function DashboardLayout() {
         <Logo />
         <div className="flex items-center gap-4 text-sm">
           <span className="max-w-48 truncate">{merchant.data?.businessName}</span>
-          <Button look="link" onClick={() => session.set(null)}>
+          <Button look="link" busy={leaving.busy} onClick={() => leaving.submit(logOut)}>
             Log out
           </Button>
         </div>
       </header>
+      {leaving.error && <ErrorNote>You are still logged in. {leaving.error.message}</ErrorNote>}
       <BalanceBox {...balance} />
       <nav aria-label="Dashboard" className="mt-6 mb-6 flex gap-1 overflow-x-auto border-b border-stone-200">
         {PAGES.map(([path, label]) => (

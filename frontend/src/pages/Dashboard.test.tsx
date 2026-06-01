@@ -1,9 +1,8 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { App } from '../App';
-import { session } from '../api/session';
 import type { ApiKey, Order, Payment, Refund } from '../api/types';
 import { fakeServer } from '../test/fakeServer';
 
@@ -34,33 +33,40 @@ function open(path: string) {
 
 const click = async (name: string | RegExp) => userEvent.click(await screen.findByRole('button', { name }));
 
+const loggedOut = { 'GET /auth/session': { body: { status: 'LOGGED_OUT', googleEnabled: true, googleEmail: null } } };
+
+async function submitLogin() {
+  await userEvent.type(await screen.findByLabelText('Email'), 'chai@example.com');
+  await userEvent.type(screen.getByLabelText('Password'), 'a-long-password');
+  await click('Log in');
+}
+
 describe('login', () => {
-  it('sends visitors to the login page and then to the dashboard', async () => {
+  it('sends visitors to the login page and then to the page they wanted', async () => {
     const server = fakeServer({
       ...LAYOUT,
-      'GET /dashboard/orders': NOTHING,
-      'POST /auth/login': { body: { accessToken: 'new-token' } },
+      ...loggedOut,
+      'GET /dashboard/payments': NOTHING,
+      'POST /auth/login': { body: { id: 'm1' } },
     });
-    open('/orders');
-    await userEvent.type(await screen.findByLabelText('Email'), 'chai@example.com');
-    await userEvent.type(screen.getByLabelText('Password'), 'a-long-password');
-    await click('Log in');
+    open('/payments');
+    await submitLogin();
 
-    expect(await screen.findByRole('heading', { name: 'Orders' })).toBeVisible();
-    expect(server.sent('GET', '/dashboard/orders')[0]?.headers['Authorization']).toBe('Bearer new-token');
+    expect(await screen.findByRole('heading', { name: 'Payments' })).toBeVisible();
+    expect(server.sent('POST', '/auth/login')[0]?.headers['X-XSRF-TOKEN']).toBe('csrf-value');
+    expect(server.sent('GET', '/dashboard/payments')[0]?.credentials).toBe('same-origin');
+    expect(sessionStorage.length + localStorage.length).toBe(0);
   });
 
   it('shows a wrong password without leaving the page', async () => {
-    fakeServer({ 'POST /auth/login': { status: 401, body: { detail: 'Wrong email or password' } } });
+    fakeServer({ ...loggedOut, 'POST /auth/login': { status: 401, body: { detail: 'Wrong email or password' } } });
     open('/login');
-    await userEvent.type(await screen.findByLabelText('Email'), 'chai@example.com');
-    await userEvent.type(screen.getByLabelText('Password'), 'wrong');
-    await click('Log in');
+    await submitLogin();
     expect(await screen.findByRole('alert')).toHaveTextContent('Wrong email or password');
   });
 
   it('explains that the backend is not ready', async () => {
-    fakeServer({ 'POST /auth/login': { status: 502 } });
+    fakeServer({ ...loggedOut, 'POST /auth/login': { status: 502 } });
     open('/login');
     await userEvent.type(await screen.findByLabelText('Email'), 'chai@example.com');
     await userEvent.type(screen.getByLabelText('Password'), 'a-long-password');
@@ -70,6 +76,7 @@ describe('login', () => {
 
   it('shows which sign-up field is wrong', async () => {
     fakeServer({
+      ...loggedOut,
       'POST /auth/register': {
         status: 400,
         body: { detail: 'Some fields are invalid', errors: { email: 'must be a well-formed email address' } },
@@ -85,21 +92,22 @@ describe('login', () => {
 });
 
 describe('when logged in', () => {
-  beforeEach(() => session.set('token'));
-
-  it('returns to the login page when the token is no longer valid', async () => {
+  it('returns to the login page and explains it when the session has ended', async () => {
     fakeServer({ ...LAYOUT, 'GET /dashboard/orders': { status: 401, body: { detail: 'Missing or invalid credentials' } } });
     open('/orders');
     expect(await screen.findByRole('heading', { name: 'Log in' })).toBeVisible();
-    expect(session.get()).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent('your session ended');
   });
 
-  it('logs out', async () => {
-    fakeServer({ ...LAYOUT, 'GET /dashboard/orders': NOTHING });
+  it('logs out on the server, and says so if that did not work', async () => {
+    const server = fakeServer({ ...LAYOUT, 'GET /dashboard/orders': NOTHING, 'POST /auth/logout': 'network error' });
     open('/orders');
     await click('Log out');
+    expect(await screen.findByRole('alert')).toHaveTextContent('You are still logged in');
+    server.routes['POST /auth/logout'] = { status: 204 };
+    await click('Log out');
     expect(await screen.findByRole('heading', { name: 'Log in' })).toBeVisible();
-    expect(session.get()).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it.each([

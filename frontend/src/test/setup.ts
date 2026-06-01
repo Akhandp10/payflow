@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
-import { afterEach } from 'vitest';
+import { afterEach, beforeEach } from 'vitest';
+import { session } from '../api/session';
 
 // jsdom may not implement modal dialogs
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
@@ -11,7 +12,12 @@ HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
   this.dispatchEvent(new Event('close'));
 };
 
+beforeEach(() => {
+  document.cookie = 'XSRF-TOKEN=csrf-value';
+});
+
 afterEach(() => {
   cleanup();
+  session.reset();
   sessionStorage.clear();
 });

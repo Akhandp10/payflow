@@ -1,23 +1,32 @@
 import { useSyncExternalStore } from 'react';
 
 /**
- * The login token. sessionStorage survives a refresh and is cleared when the tab closes.
- * JavaScript can read it, so nginx.conf also sends a strict Content-Security-Policy.
+ * What the page knows about the login. The login itself is an HttpOnly cookie that JavaScript
+ * cannot read, so the page has to ask the server: see loadSession in auth.ts.
  */
-const NAME = 'payflow.token';
+export interface Session {
+  status: 'UNKNOWN' | 'UNREACHABLE' | 'LOGGED_OUT' | 'ONBOARDING' | 'LOGGED_IN';
+  googleEnabled: boolean;
+  /** Only while a new Google user still has to choose a business name. */
+  googleEmail: string | null;
+  /** True if the login ended by itself, so the login page can explain why it appeared. */
+  expired?: boolean;
+}
+
+const UNKNOWN: Session = { status: 'UNKNOWN', googleEnabled: false, googleEmail: null };
+let current = UNKNOWN;
 const listeners = new Set<() => void>();
 
 export const session = {
-  get: () => sessionStorage.getItem(NAME),
-  set(token: string | null) {
-    if (token === null) sessionStorage.removeItem(NAME);
-    else sessionStorage.setItem(NAME, token);
+  get: () => current,
+  set(changes: Partial<Session>) {
+    current = { ...current, expired: false, ...changes };
     listeners.forEach((notify) => notify());
   },
+  reset: () => session.set(UNKNOWN),
 };
 
-/** The current token. Components using it update when the user logs in or out. */
-export function useToken(): string | null {
+export function useSession(): Session {
   return useSyncExternalStore((notify) => {
     listeners.add(notify);
     return () => listeners.delete(notify);

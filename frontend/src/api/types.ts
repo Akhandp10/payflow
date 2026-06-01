@@ -11,6 +11,12 @@ export interface Merchant {
   email: string;
 }
 
+export interface LoginMethods {
+  password: boolean;
+  google: boolean;
+  googleAvailable: boolean;
+}
+
 export interface Balance {
   balance: number;
 }

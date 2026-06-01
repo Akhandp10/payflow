@@ -3,7 +3,6 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
-import { session } from '../api/session';
 import type { Checkout, PaymentStatus } from '../api/types';
 import { fakeServer } from '../test/fakeServer';
 
@@ -75,7 +74,6 @@ describe('what the customer sees', () => {
 
 describe('paying', () => {
   it('pays and never sends a merchant login', async () => {
-    session.set('merchant-token');
     const server = fakeServer({ [VIEW]: checkout() });
     server.routes[PAY] = () => {
       server.routes[VIEW] = checkout({ status: 'PAID', payment: attempt('SUCCEEDED') });
@@ -85,7 +83,7 @@ describe('paying', () => {
     await userEvent.click(await button(/pay successfully/i));
     expect(await screen.findByText('Payment successful')).toBeVisible();
     expect(server.sent('POST', '/checkout/tok/payments')[0]?.body).toEqual({ outcome: 'SUCCESS' });
-    expect(server.requests.every((r) => r.headers['Authorization'] === undefined)).toBe(true);
+    expect(server.requests.every((r) => r.credentials === 'omit')).toBe(true);
   });
 
   it('uses the same key again after a network failure, even after a reload', async () => {

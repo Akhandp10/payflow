@@ -5,6 +5,7 @@ export interface SentRequest {
   path: string;
   headers: Record<string, string>;
   body: unknown;
+  credentials: RequestCredentials | undefined;
 }
 
 type Answer = { status?: number; body?: unknown } | 'network error';
@@ -16,12 +17,15 @@ type Handler = Answer | ((request: SentRequest) => Answer);
  */
 export function fakeServer(routes: Record<string, Handler>) {
   const requests: SentRequest[] = [];
+  // Logged in, unless a test says otherwise
+  routes = { 'GET /auth/session': { body: { status: 'LOGGED_IN', googleEnabled: true, googleEmail: null } }, ...routes };
   vi.stubGlobal('fetch', async (path: string, init: RequestInit = {}) => {
     const request: SentRequest = {
       method: init.method ?? 'GET',
       path,
       headers: (init.headers ?? {}) as Record<string, string>,
       body: init.body ? JSON.parse(init.body as string) : undefined,
+      credentials: init.credentials,
     };
     requests.push(request);
     const handler = routes[`${request.method} ${path.split('?')[0]}`];
