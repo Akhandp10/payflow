@@ -31,3 +31,8 @@ payflow:
     ttl: 60m
   order:
     expires-after: 30m
+  payment:
+    fee-basis-points: 200 # 2%
+  bank:
+    # What really happened to a charge that timed out: APPROVED or DECLINED
+    timeout-result: APPROVED
