@@ -32,6 +32,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  */
 @SpringBootTest(properties = {
         "payflow.jwt.secret=test-only-secret-that-is-long-enough-123",
+        "payflow.auth.requests-per-address=1000000", // all tests come from one address
         "payflow.jobs.enabled=false"})
 @AutoConfigureMockMvc
 public abstract class IntegrationTest {

@@ -2,6 +2,7 @@ package com.payflow.merchant;
 
 import com.payflow.common.error.ApiException;
 import com.payflow.common.security.JwtService;
+import com.payflow.common.security.RateLimiter;
 import com.payflow.ledger.LedgerService;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -26,15 +27,17 @@ public class MerchantService {
     private final JwtService jwt;
     private final LedgerService ledger;
     private final Clock clock;
+    private final RateLimiter failedLogins;
     private final String dummyHash;
 
     MerchantService(MerchantRepository merchants, PasswordEncoder passwords, JwtService jwt,
-            LedgerService ledger, Clock clock) {
+            LedgerService ledger, AuthLimits limits, Clock clock) {
         this.merchants = merchants;
         this.passwords = passwords;
         this.jwt = jwt;
         this.ledger = ledger;
         this.clock = clock;
+        this.failedLogins = new RateLimiter(limits.failedLogins(), limits.failedLoginsWindow(), clock);
         this.dummyHash = passwords.encode("no-such-merchant");
     }
 
@@ -74,13 +77,19 @@ public class MerchantService {
         return new View(merchant.getId(), merchant.getBusinessName(), merchant.getEmail());
     }
 
-    /** Unknown email and wrong password give the same error and take similar time. */
+    /**
+     * Unknown email and wrong password give the same error and take similar time. Every attempt is
+     * counted before the slow password check, so many guesses at once cannot slip past the limit.
+     */
     JwtService.Token login(String email, String password) {
-        Optional<Merchant> merchant = merchants.findByEmail(normalize(email));
+        String address = normalize(email);
+        failedLogins.attempt(address);
+        Optional<Merchant> merchant = merchants.findByEmail(address);
         boolean matches = passwords.matches(password, merchant.map(Merchant::getPasswordHash).orElse(dummyHash));
         if (merchant.isEmpty() || !matches) {
             throw ApiException.unauthorized("Wrong email or password");
         }
+        failedLogins.clear(address);
         return jwt.issue(merchant.get().getId());
     }
 

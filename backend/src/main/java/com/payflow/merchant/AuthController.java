@@ -1,11 +1,15 @@
 package com.payflow.merchant;
 
 import com.payflow.common.security.JwtService;
+import com.payflow.common.security.RateLimiter;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.time.Clock;
+import java.time.Duration;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -30,19 +34,23 @@ class AuthController {
     }
 
     private final MerchantService merchants;
+    private final RateLimiter perAddress;
 
-    AuthController(MerchantService merchants) {
+    AuthController(MerchantService merchants, AuthLimits limits, Clock clock) {
         this.merchants = merchants;
+        this.perAddress = new RateLimiter(limits.requestsPerAddress(), Duration.ofMinutes(1), clock);
     }
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
-    MerchantService.View register(@Valid @RequestBody RegisterRequest request) {
+    MerchantService.View register(@Valid @RequestBody RegisterRequest request, HttpServletRequest http) {
+        perAddress.attempt(http.getRemoteAddr());
         return merchants.register(request.businessName(), request.email(), request.password());
     }
 
     @PostMapping("/login")
-    LoginResponse login(@Valid @RequestBody LoginRequest request) {
+    LoginResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
+        perAddress.attempt(http.getRemoteAddr());
         JwtService.Token token = merchants.login(request.email(), request.password());
         return new LoginResponse(token.value(), "Bearer", token.expiresInSeconds());
     }

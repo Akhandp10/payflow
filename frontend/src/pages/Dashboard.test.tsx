@@ -59,6 +59,15 @@ describe('login', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Wrong email or password');
   });
 
+  it('explains that the backend is not ready', async () => {
+    fakeServer({ 'POST /auth/login': { status: 502 } });
+    open('/login');
+    await userEvent.type(await screen.findByLabelText('Email'), 'chai@example.com');
+    await userEvent.type(screen.getByLabelText('Password'), 'a-long-password');
+    await click('Log in');
+    expect(await screen.findByRole('alert')).toHaveTextContent('starting up');
+  });
+
   it('shows which sign-up field is wrong', async () => {
     fakeServer({
       'POST /auth/register': {

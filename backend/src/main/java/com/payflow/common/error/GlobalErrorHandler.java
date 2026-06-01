@@ -22,8 +22,12 @@ class GlobalErrorHandler extends ResponseEntityExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalErrorHandler.class);
 
     @ExceptionHandler(ApiException.class)
-    ProblemDetail handleExpected(ApiException e) {
-        return ProblemDetail.forStatusAndDetail(e.status(), e.getMessage());
+    ResponseEntity<ProblemDetail> handleExpected(ApiException e) {
+        ResponseEntity.BodyBuilder response = ResponseEntity.status(e.status());
+        if (e.retryAfter() != null) {
+            response.header(HttpHeaders.RETRY_AFTER, String.valueOf(e.retryAfter().toSeconds() + 1));
+        }
+        return response.body(ProblemDetail.forStatusAndDetail(e.status(), e.getMessage()));
     }
 
     /** Details go to the log only, so internals never leak to the caller. */

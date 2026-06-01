@@ -64,5 +64,8 @@ function toError(status: number, text: string): ApiError {
   } catch {
     // Not JSON, for example an error page from the web server
   }
+  if (status >= 502 && status <= 504) {
+    return new ApiError(status, 'PayFlow is starting up or not available. Try again in a moment.');
+  }
   return new ApiError(status, 'Something went wrong. Please try again.');
 }

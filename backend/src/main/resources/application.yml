@@ -25,6 +25,12 @@ spring:
     scheduling:
       pool.size: 4 # one thread per background job, so a slow job never delays another
 
+server:
+  # Behind a proxy, use the visitor's address and https from the proxy's headers.
+  # Tomcat accepts these headers only from private network addresses.
+  forward-headers-strategy: native
+  shutdown: graceful # let running requests finish
+
 management:
   endpoints.web.exposure.include: health
 
@@ -32,6 +38,10 @@ payflow:
   jwt:
     secret: ${JWT_SECRET:}
     ttl: 60m
+  auth:
+    requests-per-address: 30 # sign-ups and logins per minute
+    failed-logins: 10 # per email
+    failed-logins-window: 15m
   order:
     expires-after: 30m
     expiry-interval: 1m
