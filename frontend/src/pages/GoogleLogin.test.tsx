@@ -8,6 +8,9 @@ const LAYOUT = {
   'GET /dashboard/me': { body: { id: 'm1', businessName: 'Chai Shop', email: 'chai@gmail.com' } },
   'GET /dashboard/balance': { body: { balance: 0 } },
   'GET /dashboard/payments': { body: { items: [], total: 0, hasNext: false } },
+  'GET /dashboard/attention': {
+    body: { processingPayments: 0, pendingRefunds: 0, retryingWebhooks: 0, nextAttemptAt: null, failedWebhooks: 0, ledgerBalanced: true },
+  },
   'GET /dashboard/overview': { body: { volume: 0, succeeded: 0, failed: 0, refunded: 0, refunds: 0, days: [] } },
 };
 const METHODS = 'GET /dashboard/login-methods';
@@ -76,7 +79,7 @@ describe('welcome page', () => {
     fakeServer({ ...sessionIs('ONBOARDING', true, 'chai@gmail.com'), 'DELETE /auth/onboarding': { status: 204 } });
     open('/welcome');
     await click('Cancel');
-    expect(await screen.findByRole('heading', { name: 'Log in' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeVisible();
   });
 });
 

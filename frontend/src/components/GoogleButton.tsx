@@ -6,7 +6,7 @@ export function GoogleButton({ next }: { next: string }) {
   return (
     <a
       href={`/auth/start/google?next=${encodeURIComponent(next)}`}
-      className="flex min-h-10 w-full items-center justify-center gap-2.5 rounded-md border border-[#747775] bg-white px-3 text-sm font-medium text-[#1f1f1f] hover:bg-[#f5f5f5] dark:border-[#8e918f] dark:bg-[#131314] dark:text-[#e3e3e3] dark:hover:bg-[#1f1f20]"
+      className="flex min-h-13 w-full items-center justify-center gap-2.5 rounded-md border border-[#747775] bg-white px-3 text-base font-medium text-[#1f1f1f] hover:bg-[#f5f5f5] dark:border-[#8e918f] dark:bg-[#131314] dark:text-[#e3e3e3] dark:hover:bg-[#1f1f20]"
     >
       <span className="grid size-6 place-items-center rounded-sm bg-white">
         <GoogleLogo />
