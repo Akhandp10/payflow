@@ -21,7 +21,7 @@ export default function VolumeChart({ days }: { days: Day[] }) {
             <CartesianGrid vertical={false} stroke="var(--border)" />
             <XAxis dataKey="date" tickFormatter={formatDay} tick={AXIS} tickLine={false} axisLine={{ stroke: 'var(--border)' }} minTickGap={32} />
             <YAxis tickFormatter={(paise: number) => `₹${SHORT.format(paise / 100)}`} tick={AXIS} tickLine={false} axisLine={false} width={52} />
-            <Tooltip content={DayTooltip} cursor={{ fill: 'var(--muted)' }} isAnimationActive={false} />
+            <Tooltip content={DayTooltip} cursor={{ fill: 'var(--muted)', stroke: 'none' }} isAnimationActive={false} />
             <Bar dataKey="volume" fill="var(--chart)" radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />
           </BarChart>
         </ResponsiveContainer>

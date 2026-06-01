@@ -10,7 +10,7 @@ The project is about the hard part of payments: staying correct when requests re
 |---|---|
 | ![Dashboard with a balance and a list of payments](docs/images/dashboard.png) | ![Checkout page with three test outcomes](docs/images/checkout.png) |
 
-**Built with** Java 21, Spring Boot 4, PostgreSQL 17, React 19, TypeScript and Tailwind. Tested with JUnit, Testcontainers, Vitest and k6.
+**Built with** Java 21, Spring Boot 4, PostgreSQL 17, React 19, TypeScript, Tailwind and shadcn/ui. Tested with JUnit, Testcontainers, Vitest, Playwright and k6.
 
 ## What it guarantees
 
@@ -35,11 +35,19 @@ docker compose --profile app up --build
 
 Open http://localhost:8081, create an account and create an order. Its checkout link opens the customer's page.
 
+To see the dashboard with 90 days of payments, add demo data while PayFlow is running. Then log in as `demo@payflow.example` with the password `demo-password`:
+
+```bash
+scripts/demo-data.sh
+```
+
+The command works only in development: it uses the Spring profile `dev`, and refuses to run without it.
+
 The API docs are at http://localhost:8080/swagger-ui.html. `.env.example` lists all settings. To add login with Google, follow [docs/google-login.md](docs/google-login.md).
 
 ## Use the API
 
-Create an API key in the dashboard under **API keys**. The commands need [`jq`](https://jqlang.org).
+Create an API key in the dashboard under **Developers**. The commands need [`jq`](https://jqlang.org).
 
 ```bash
 API=http://localhost:8080
@@ -82,7 +90,7 @@ flowchart LR
     Hookline -.-> Server
 ```
 
-It is one application with separate modules. Each module offers a small public service and keeps its tables to itself.
+It is one application with separate modules. Each module offers a small public service and keeps its tables to itself. The one exception is the read-only `reporting` module: the dashboard's lists and statistics combine several tables, so it reads them directly and never writes.
 
 ### A payment, step by step
 
@@ -161,7 +169,7 @@ UPDATE outbox_events SET status = 'PENDING', attempts = 0, available_at = now() 
 
 ## Tests
 
-213 backend tests, most of them against a real PostgreSQL, and 79 frontend tests. The most important ones:
+236 backend tests, most of them against a real PostgreSQL, 93 frontend tests, and 13 browser tests that use the complete app. The most important ones:
 
 - 100 simultaneous requests with the same key create one payment and one bank call
 - 50 simultaneous payments with different keys pay an order once
@@ -171,6 +179,7 @@ UPDATE outbox_events SET status = 'PENDING', attempts = 0, available_at = now() 
 - A payment that timed out gets the bank's real result
 - Every endpoint needs a login unless it is on a short list of public ones
 - The complete Google login runs against a fake Google that signs real tokens, including forged ones that must fail
+- In a real browser: login with a fake Google, checkout, refund, CSV export, and automatic accessibility checks (WCAG A and AA) of every page in light and dark mode
 
 For the concurrency tests, I removed the locks in a copy of the project to make sure the tests then fail.
 
@@ -179,6 +188,10 @@ export JAVA_HOME=$(/usr/libexec/java_home -v 21)   # macOS. Needs Java 21 and Do
 (cd backend && ./mvnw verify)
 
 (cd frontend && npm ci && npm run check)           # needs Node 24
+
+# Browser tests, against the real app on separate ports
+cd frontend && npx playwright install chromium
+e2e/stack.sh up && npm run e2e && e2e/stack.sh down
 ```
 
 ## Load tests
@@ -208,7 +221,8 @@ Run them yourself with `load-tests/run.sh`. It needs only Docker and takes about
 - After a login, only a fixed list of pages can be opened, so a link cannot redirect to another site.
 - Failed logins are limited per email, and logins and sign-ups per network address.
 - Request bodies over 64 KB are refused.
-- Nginx sends a Content Security Policy that allows only the app's own scripts.
+- Nginx sends a Content Security Policy that allows only the app's own scripts, and only styles that carry a random value made for that visit.
+- CSV exports turn text that starts like a formula into plain text, so a spreadsheet cannot run it.
 - Containers do not run as root, and security updates are installed when the images are built.
 
 ## Trade-offs and known limits
@@ -217,7 +231,9 @@ Run them yourself with `load-tests/run.sh`. It needs only Docker and takes about
 - **Emails of password accounts are not verified**, and sign-up reveals whether an email is already registered.
 - **The app's database user owns the tables**, so it could disable the ledger triggers. A real system would use a separate user for migrations.
 - **Old events and idempotency keys are never deleted.** A real system would clean them up.
-- **No automated test runs the pages against the real backend.** The frontend tests use a fake server, and I checked the full flow in a browser by hand.
+- **Webhook status ends at Hookline.** PayFlow knows that Hookline accepted an event, but not whether the merchant's server received it.
+- **CSV exports are limited to 10,000 payments** per file.
+- **Automatic checks find only some accessibility problems.** I also tested the keyboard, but not every screen reader.
 - **One login per merchant**, INR only, and no disputes or settlements.
 
 ## Deployment

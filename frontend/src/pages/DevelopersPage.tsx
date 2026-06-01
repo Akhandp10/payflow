@@ -165,8 +165,8 @@ function CreateKey({ onClose }: { onClose: () => void }) {
               </DialogDescription>
             </DialogHeader>
             <p className="rounded-md bg-muted p-3 font-mono text-xs break-all">{created.key}</p>
-            <DialogFooter className="sm:justify-between">
-              <CopyButton text={created.key} label="Copy key" />
+            <CopyButton text={created.key} label="Copy key" className="sm:justify-self-start" />
+            <DialogFooter>
               <Button onClick={onClose}>I have saved it</Button>
             </DialogFooter>
           </>

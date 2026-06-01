@@ -108,11 +108,11 @@ function CreateOrder({ onClose }: { onClose: () => void }) {
               <DialogDescription>Send this link to your customer. It works for 30 minutes.</DialogDescription>
             </DialogHeader>
             <p className="rounded-md bg-muted p-3 font-mono text-xs break-all">{checkoutLink(created)}</p>
-            <DialogFooter className="sm:justify-between">
-              <div className="flex flex-wrap items-center gap-4">
-                <CopyButton text={checkoutLink(created)} label="Copy link" />
-                <OpenCheckout order={created} />
-              </div>
+            <div className="flex flex-wrap items-center gap-4">
+              <CopyButton text={checkoutLink(created)} label="Copy link" />
+              <OpenCheckout order={created} />
+            </div>
+            <DialogFooter>
               <Button onClick={onClose}>Done</Button>
             </DialogFooter>
           </>

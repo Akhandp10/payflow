@@ -107,17 +107,17 @@ export function LandingPage() {
         <section className="border-t">
           <div className="mx-auto max-w-6xl px-page py-14 sm:px-6">
             <h2 className="text-title">What happens when…</h2>
-            <dl className="mt-6 grid gap-x-10 gap-y-6 md:grid-cols-2">
+            <ul className="mt-6 grid gap-x-10 gap-y-6 md:grid-cols-2">
               {SITUATIONS.map(({ icon: Icon, title, text }) => (
-                <div key={title} className="flex gap-3">
+                <li key={title} className="flex gap-3">
                   <Icon className="mt-1 size-4 shrink-0 text-primary" aria-hidden="true" />
                   <div>
-                    <dt className="font-medium">{title}</dt>
-                    <dd className="mt-0.5 text-muted-foreground">{text}</dd>
+                    <h3 className="text-base">{title}</h3>
+                    <p className="mt-0.5 text-muted-foreground">{text}</p>
                   </div>
-                </div>
+                </li>
               ))}
-            </dl>
+            </ul>
           </div>
         </section>
 

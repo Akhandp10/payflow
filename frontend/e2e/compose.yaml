@@ -1,0 +1,26 @@
+# The complete app with a fake Google, on its own ports and with its own database.
+# Used through stack.sh, together with ../../compose.yaml.
+services:
+  postgres:
+    ports: !override []
+  backend:
+    ports: !override ["127.0.0.1:18080:8080"]
+    environment:
+      APP_URL: http://localhost:18081
+      GOOGLE_CLIENT_ID: fake-client
+      GOOGLE_CLIENT_SECRET: fake-secret
+      PAYFLOW_GOOGLE_AUTHORIZATIONURI: http://localhost:9400/authorize
+      PAYFLOW_GOOGLE_TOKENURI: http://fake-google:9400/token
+      PAYFLOW_GOOGLE_JWKSETURI: http://fake-google:9400/certs
+      PAYFLOW_GOOGLE_ISSUERURI: http://localhost:9400
+      PAYFLOW_AUTH_REQUESTSPERADDRESS: 1000 # all tests come from one address
+      PAYFLOW_RECONCILIATION_INTERVAL: 1s # so tests do not wait a minute for a timed-out payment
+      PAYFLOW_RECONCILIATION_STARTAFTER: 4s
+  frontend:
+    ports: !override ["127.0.0.1:18081:8080"]
+  fake-google:
+    image: node:24-alpine
+    profiles: ["app"]
+    command: ["node", "/fake-google.mjs"]
+    volumes: ["./frontend/e2e/fake-google.mjs:/fake-google.mjs:ro"]
+    ports: ["127.0.0.1:9400:9400"]

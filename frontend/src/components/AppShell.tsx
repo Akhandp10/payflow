@@ -149,6 +149,7 @@ function TopBar() {
             <SheetDescription className="sr-only">Pages and your account</SheetDescription>
           </SheetHeader>
           <Navigation onNavigate={() => setOpen(false)} />
+          <TestModeLabel className="mx-5 mt-4 w-fit" />
           <Account />
         </SheetContent>
       </Sheet>

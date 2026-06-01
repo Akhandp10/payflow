@@ -90,7 +90,7 @@ export function PaymentPage() {
           </h1>
           <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <StatusBadge status={payment.status} />
-            <TestModeLabel />
+            <TestModeLabel className="min-[26rem]:hidden" />
           </div>
         </div>
         {payment.status === 'SUCCEEDED' && (
@@ -107,6 +107,7 @@ export function PaymentPage() {
             <dl className="divide-y text-sm">
               <Detail name="Payment ID">
                 <span className="font-mono text-xs break-all">{payment.id}</span>
+                <CopyButton text={payment.id} label="Copy" size="xs" variant="ghost" className="ml-1" />
               </Detail>
               <Detail name="Order ID">
                 <Link
@@ -125,7 +126,7 @@ export function PaymentPage() {
                   <Detail name="Refunded">
                     <Money paise={payment.refunded} />
                   </Detail>
-                  <Detail name="Added to your balance">
+                  <Detail name="Effect on your balance">
                     <Money paise={payment.amount - payment.fee - payment.refunded} className="font-medium" />
                   </Detail>
                 </>
@@ -196,9 +197,6 @@ export function PaymentPage() {
             )}
           </ol>
         </Panel>
-      </div>
-      <div className="mt-3">
-        <CopyButton text={payment.id} label="Copy payment ID" variant="ghost" className="text-muted-foreground" />
       </div>
       {refunding && <RefundDialog payment={payment} left={left} onClose={() => setRefunding(false)} />}
     </>
