@@ -1,60 +1,85 @@
+import { ExternalLink, Plus, ReceiptText } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import type { Order } from '../api/types';
-import { PageHeader, ShortId, When } from '../components/details';
-import { Dialog } from '../components/Dialog';
-import { PagedTable, type Column } from '../components/Table';
-import { Button, CopyButton, ErrorNote, Field, StatusBadge } from '../components/ui';
-import { IdempotencyKey } from '../lib/idempotencyKey';
-import { formatPaise, parseRupees } from '../lib/money';
-import { sendOnce } from '../lib/sendOnce';
-import { useSubmit } from '../lib/useSubmit';
+import { useSearchParams } from 'react-router';
+import type { Order } from '@/api/types';
+import { BusyButton, CopyButton, Field, Money, Notice, PageHeader, ShortId, StatusBadge, When } from '@/components/basics';
+import { PagedTable, type Columns } from '@/components/DataTable';
+import { Filters } from '@/components/Filters';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { IdempotencyKey } from '@/lib/idempotencyKey';
+import { parseRupees } from '@/lib/money';
+import { refreshDashboard } from '@/lib/query';
+import { sendOnce } from '@/lib/sendOnce';
+import { useListFilters } from '@/lib/useListFilters';
+import { useSubmit } from '@/lib/useSubmit';
 
 const checkoutLink = (order: Order) => `${window.location.origin}/pay/${order.checkoutToken}`;
 
-const COLUMNS: Column<Order>[] = [
-  { label: 'Order', cell: (o) => <ShortId id={o.id} /> },
-  { label: 'Receipt', cell: (o) => <span className="break-words">{o.receipt ?? '–'}</span> },
-  { label: 'Amount', alignRight: true, cell: (o) => <span className="tabular-nums">{formatPaise(o.amount)}</span> },
-  { label: 'Status', cell: (o) => <StatusBadge status={o.status} /> },
-  { label: 'Created', cell: (o) => <When time={o.createdAt} /> },
-  { label: '', alignRight: true, cell: (o) => o.status === 'CREATED' && <OpenCheckout order={o} /> },
+const COLUMNS: Columns<Order> = [
+  { id: 'order', header: 'Order', cell: ({ row }) => <ShortId id={row.original.id} /> },
+  { id: 'receipt', header: 'Receipt', cell: ({ row }) => <span className="break-words">{row.original.receipt ?? '–'}</span> },
+  { id: 'status', header: 'Status', cell: ({ row }) => <StatusBadge status={row.original.status} /> },
+  { id: 'created', header: 'Created', cell: ({ row }) => <When time={row.original.createdAt} /> },
+  {
+    id: 'amount',
+    header: 'Amount',
+    meta: { alignRight: true },
+    cell: ({ row }) => <Money paise={row.original.amount} className="font-medium" />,
+  },
+  {
+    id: 'actions',
+    header: '',
+    meta: { alignRight: true },
+    cell: ({ row }) => (row.original.status === 'CREATED' ? <OpenCheckout order={row.original} /> : null),
+  },
 ];
 
 function OpenCheckout({ order }: { order: Order }) {
   return (
-    <a
-      href={checkoutLink(order)}
-      target="_blank"
-      rel="noreferrer"
-      className="font-medium whitespace-nowrap text-brand-700 underline-offset-4 hover:underline"
-    >
-      Open checkout
-    </a>
+    <Button variant="link" className="h-7 px-0 has-[>svg]:px-0" asChild>
+      <a href={checkoutLink(order)} target="_blank" rel="noreferrer">
+        Open checkout
+        <ExternalLink aria-hidden="true" />
+        <span className="sr-only">(new tab)</span>
+      </a>
+    </Button>
   );
 }
 
 export function OrdersPage() {
-  const [creating, setCreating] = useState(false);
-  const [version, setVersion] = useState(0);
+  const filters = useListFilters();
+  const [params] = useSearchParams();
+  const [creating, setCreating] = useState(params.has('create'));
   return (
     <>
-      <PageHeader title="Orders">
-        <Button onClick={() => setCreating(true)}>Create order</Button>
+      <PageHeader title="Orders" description="What you want to be paid for. Each order has its own checkout link.">
+        <Button onClick={() => setCreating(true)}>
+          <Plus aria-hidden="true" />
+          Create order
+        </Button>
       </PageHeader>
-      <PagedTable
+      <Filters filters={filters} search="Search by receipt or ID" statuses={['CREATED', 'PAID', 'EXPIRED']} />
+      <PagedTable<Order>
+        label="Orders"
         path="/dashboard/orders"
+        filters={filters}
         columns={COLUMNS}
-        version={version}
-        empty="No orders yet. Create one to get a checkout link."
+        empty={{ icon: ReceiptText, title: 'No orders yet', text: 'Create one to get a checkout link.' }}
       />
-      {creating && (
-        <CreateOrder onCreated={() => setVersion((v) => v + 1)} onClose={() => setCreating(false)} />
-      )}
+      {creating && <CreateOrder onClose={() => setCreating(false)} />}
     </>
   );
 }
 
-function CreateOrder({ onCreated, onClose }: { onCreated: () => void; onClose: () => void }) {
+function CreateOrder({ onClose }: { onClose: () => void }) {
   const [key] = useState(() => new IdempotencyKey());
   const [amountError, setAmountError] = useState<string>();
   const [created, setCreated] = useState<Order>();
@@ -69,46 +94,54 @@ function CreateOrder({ onCreated, onClose }: { onCreated: () => void; onClose: (
     const receipt = String(form.get('receipt')).trim() || null;
     void submit(async () => {
       setCreated(await sendOnce<Order>(key, '/dashboard/orders', { amount: amount.paise, receipt }));
-      onCreated();
+      void refreshDashboard();
     });
   }
 
-  if (created) {
-    return (
-      <Dialog title="Order created" onClose={onClose}>
-        <p className="text-sm">Send this link to your customer. It works for 30 minutes.</p>
-        <p className="my-3 rounded-md bg-stone-100 p-3 font-mono text-xs break-all">{checkoutLink(created)}</p>
-        <div className="flex flex-wrap items-center gap-3">
-          <CopyButton text={checkoutLink(created)} label="Copy link" />
-          <OpenCheckout order={created} />
-          <Button look="secondary" className="ml-auto" onClick={onClose}>
-            Done
-          </Button>
-        </div>
-      </Dialog>
-    );
-  }
   return (
-    <Dialog title="Create order" onClose={onClose}>
-      <form onSubmit={onSubmit} noValidate className="space-y-4">
-        {error && <ErrorNote>{error.message}</ErrorNote>}
-        <Field label="Amount in rupees" name="amount" inputMode="decimal" autoComplete="off" error={amountError} />
-        <Field
-          label="Receipt (optional)"
-          name="receipt"
-          autoComplete="off"
-          maxLength={100}
-          hint="Your own reference, such as an invoice number"
-        />
-        <div className="flex justify-end gap-3">
-          <Button look="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" busy={busy}>
-            Create order
-          </Button>
-        </div>
-      </form>
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+      <DialogContent>
+        {created ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>Order created</DialogTitle>
+              <DialogDescription>Send this link to your customer. It works for 30 minutes.</DialogDescription>
+            </DialogHeader>
+            <p className="rounded-md bg-muted p-3 font-mono text-xs break-all">{checkoutLink(created)}</p>
+            <DialogFooter className="sm:justify-between">
+              <div className="flex flex-wrap items-center gap-4">
+                <CopyButton text={checkoutLink(created)} label="Copy link" />
+                <OpenCheckout order={created} />
+              </div>
+              <Button onClick={onClose}>Done</Button>
+            </DialogFooter>
+          </>
+        ) : (
+          <form onSubmit={onSubmit} noValidate className="grid gap-4">
+            <DialogHeader>
+              <DialogTitle>Create order</DialogTitle>
+              <DialogDescription>You get a checkout link for your customer.</DialogDescription>
+            </DialogHeader>
+            {error && <Notice kind="error">{error.message}</Notice>}
+            <Field label="Amount in rupees" name="amount" inputMode="decimal" autoComplete="off" error={amountError} />
+            <Field
+              label="Receipt (optional)"
+              name="receipt"
+              autoComplete="off"
+              maxLength={100}
+              hint="Your own reference, such as an invoice number"
+            />
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={onClose}>
+                Cancel
+              </Button>
+              <BusyButton type="submit" busy={busy}>
+                Create order
+              </BusyButton>
+            </DialogFooter>
+          </form>
+        )}
+      </DialogContent>
     </Dialog>
   );
 }

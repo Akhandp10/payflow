@@ -1,14 +1,14 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
-import { App } from '../App';
 import { fakeServer } from '../test/fakeServer';
+import { click, openApp as open } from '../test/openApp';
 
 const LAYOUT = {
   'GET /dashboard/me': { body: { id: 'm1', businessName: 'Chai Shop', email: 'chai@gmail.com' } },
   'GET /dashboard/balance': { body: { balance: 0 } },
-  'GET /dashboard/orders': { body: { items: [], hasNext: false } },
+  'GET /dashboard/payments': { body: { items: [], total: 0, hasNext: false } },
+  'GET /dashboard/overview': { body: { volume: 0, succeeded: 0, failed: 0, refunded: 0, refunds: 0, days: [] } },
 };
 const METHODS = 'GET /dashboard/login-methods';
 
@@ -16,23 +16,13 @@ const sessionIs = (status: string, googleEnabled = true, googleEmail: string | n
   'GET /auth/session': { body: { status, googleEnabled, googleEmail } },
 });
 
-function open(path: string) {
-  render(
-    <MemoryRouter initialEntries={[path]}>
-      <App />
-    </MemoryRouter>,
-  );
-}
-
-const click = async (name: string) => userEvent.click(await screen.findByRole('button', { name }));
-
 describe('Continue with Google', () => {
   it.each([
-    ['/login', '/orders'],
+    ['/login', '/overview'],
     ['/login?next=/settings', '/settings'],
-    ['/login?next=https://evil.example', '/orders'],
-    ['/login?next=//evil.example', '/orders'],
-    ['/register', '/orders'],
+    ['/login?next=https://evil.example', '/overview'],
+    ['/login?next=//evil.example', '/overview'],
+    ['/register', '/overview'],
   ])('on %s leads to Google and then to %s', async (page, next) => {
     fakeServer(sessionIs('LOGGED_OUT'));
     open(page);
@@ -74,11 +64,11 @@ describe('welcome page', () => {
       ...sessionIs('ONBOARDING', true, 'chai@gmail.com'),
       'POST /auth/onboarding': { status: 201, body: { id: 'm1' } },
     });
-    open('/orders'); // an unfinished sign-up cannot open the dashboard
+    open('/overview'); // an unfinished sign-up cannot open the dashboard
     expect(await screen.findByText('chai@gmail.com')).toBeVisible();
     await userEvent.type(screen.getByLabelText('Business name'), 'Chai Shop');
     await click('Create account');
-    expect(await screen.findByRole('heading', { name: 'Orders' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Overview' })).toBeVisible();
     expect(server.sent('POST', '/auth/onboarding')[0]?.body).toEqual({ businessName: 'Chai Shop' });
   });
 
@@ -100,7 +90,7 @@ describe('settings', () => {
     open('/settings?done=google_linked');
     expect(await screen.findByText(/Google is linked/)).toBeVisible();
     await click('Unlink Google');
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await screen.findByRole('alertdialog');
     server.routes[METHODS] = { body: { password: true, google: false, googleAvailable: true } };
     await userEvent.click(within(dialog).getByRole('button', { name: 'Unlink' }));
     expect(await screen.findByRole('button', { name: 'Link Google' })).toBeVisible();

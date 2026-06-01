@@ -35,8 +35,8 @@ export async function logOut(): Promise<void> {
 }
 
 /** Pages a login may lead to. The server checks its own copy of this list for Google logins. */
-const DESTINATIONS = ['/orders', '/payments', '/refunds', '/api-keys', '/settings'];
+const DESTINATIONS = ['/overview', '/payments', '/orders', '/refunds', '/ledger', '/developers', '/settings'];
 
 export function destination(requested: string | null): string {
-  return requested !== null && DESTINATIONS.includes(requested) ? requested : '/orders';
+  return requested !== null && DESTINATIONS.includes(requested) ? requested : '/overview';
 }

@@ -2,6 +2,7 @@
 
 export interface Page<T> {
   items: T[];
+  total: number;
   hasNext: boolean;
 }
 
@@ -39,18 +40,86 @@ export interface Order {
 export interface Payment {
   id: string;
   orderId: string;
+  receipt: string | null;
   amount: number;
   fee: number;
+  refunded: number;
   status: PaymentStatus;
   createdAt: string;
+  completedAt: string | null;
 }
 
 export interface Refund {
   id: string;
   paymentId: string;
+  receipt?: string | null;
   amount: number;
   status: RefundStatus;
   createdAt: string;
+}
+
+export interface LedgerRow {
+  id: number;
+  type: 'PAYMENT' | 'REFUND' | 'REVERSAL';
+  paymentId: string | null;
+  /** Positive if the balance went up. */
+  change: number;
+  balanceAfter: number;
+  createdAt: string;
+}
+
+export interface EntryRow {
+  id: number;
+  type: LedgerRow['type'];
+  account: 'BANK_CLEARING' | 'FEE_REVENUE' | 'MERCHANT_PAYABLE';
+  direction: 'DEBIT' | 'CREDIT';
+  amount: number;
+}
+
+export interface Webhook {
+  id: string;
+  type: string;
+  paymentId: string | null;
+  status: 'PENDING' | 'PUBLISHED' | 'FAILED';
+  attempts: number;
+  createdAt: string;
+}
+
+export interface WebhookInfo {
+  publishing: boolean;
+  tenantId: string;
+  eventTypes: string[];
+  recent: Webhook[];
+}
+
+export type TimelineEvent =
+  | 'ORDER_CREATED'
+  | 'PAYMENT_STARTED'
+  | 'PAYMENT_SUCCEEDED'
+  | 'PAYMENT_FAILED'
+  | 'REFUND_STARTED'
+  | 'REFUND_SUCCEEDED'
+  | 'REFUND_FAILED';
+
+export interface PaymentDetail {
+  payment: Payment;
+  timeline: { event: TimelineEvent; at: string; amount: number }[];
+  ledger: EntryRow[];
+  refunds: Refund[];
+  webhooks: Webhook[];
+}
+
+export interface Day {
+  date: string;
+  volume: number;
+  succeeded: number;
+  failed: number;
+  refunded: number;
+  refunds: number;
+}
+
+export interface Overview extends Omit<Day, 'date'> {
+  days: Day[];
 }
 
 export interface ApiKey {

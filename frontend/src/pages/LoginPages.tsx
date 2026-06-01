@@ -1,11 +1,12 @@
 import type { FormEvent, ReactNode } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router';
-import { cancelOnboarding, destination, finishOnboarding, logIn, register } from '../api/auth';
-import { useSession } from '../api/session';
-import { GoogleButton } from '../components/GoogleButton';
-import { Button, ErrorNote, Field, Logo } from '../components/ui';
-import { errorMessage } from '../lib/messages';
-import { useSubmit } from '../lib/useSubmit';
+import { cancelOnboarding, destination, finishOnboarding, logIn, register } from '@/api/auth';
+import { useSession } from '@/api/session';
+import { GoogleButton } from '@/components/GoogleButton';
+import { BusyButton, Field, Logo, Notice, TestModeLabel } from '@/components/basics';
+import { ThemeMenu } from '@/components/ThemeMenu';
+import { errorMessage } from '@/lib/messages';
+import { useSubmit } from '@/lib/useSubmit';
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? '');
 
@@ -22,21 +23,21 @@ export function LoginPage() {
   return (
     <LoggedOutPage title="Log in">
       {message && (
-        <div className="mb-4">
-          <ErrorNote>{message}</ErrorNote>
-        </div>
+        <Notice kind="error" className="mb-4">
+          {message}
+        </Notice>
       )}
       <GoogleChoice />
-      <form onSubmit={onSubmit} className="space-y-4">
+      <form onSubmit={onSubmit} className="grid gap-4">
         <Field label="Email" name="email" type="email" autoComplete="username" required />
         <Field label="Password" name="password" type="password" autoComplete="current-password" required />
-        <Button type="submit" busy={busy} className="w-full">
+        <BusyButton type="submit" size="lg" busy={busy} className="w-full">
           Log in
-        </Button>
+        </BusyButton>
       </form>
       <p className="mt-4 text-sm">
         New here?{' '}
-        <Link to="/register" className="text-brand-700 underline">
+        <Link to="/register" className="text-primary underline underline-offset-4">
           Create an account
         </Link>
       </p>
@@ -54,8 +55,8 @@ export function RegisterPage() {
   return (
     <LoggedOutPage title="Create an account">
       <GoogleChoice />
-      <form onSubmit={onSubmit} className="space-y-4">
-        {error && <ErrorNote>{error.message}</ErrorNote>}
+      <form onSubmit={onSubmit} className="grid gap-4">
+        {error && <Notice kind="error">{error.message}</Notice>}
         <BusinessNameField error={error?.fields['businessName']} />
         <Field
           label="Email"
@@ -76,13 +77,13 @@ export function RegisterPage() {
           maxLength={72}
           required
         />
-        <Button type="submit" busy={busy} className="w-full">
+        <BusyButton type="submit" size="lg" busy={busy} className="w-full">
           Create account
-        </Button>
+        </BusyButton>
       </form>
       <p className="mt-4 text-sm">
         Already have an account?{' '}
-        <Link to="/login" className="text-brand-700 underline">
+        <Link to="/login" className="text-primary underline underline-offset-4">
           Log in
         </Link>
       </p>
@@ -94,7 +95,7 @@ export function RegisterPage() {
 export function WelcomePage() {
   const { status, googleEmail } = useSession();
   const { busy, error, submit } = useSubmit();
-  if (status === 'LOGGED_IN') return <Navigate to="/orders" replace />;
+  if (status === 'LOGGED_IN') return <Navigate to="/overview" replace />;
   if (status === 'LOGGED_OUT') return <Navigate to="/login" replace />;
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -107,15 +108,15 @@ export function WelcomePage() {
       <p className="mb-4 text-sm">
         One last step. Your account will use <strong className="break-all">{googleEmail}</strong>.
       </p>
-      <form onSubmit={onSubmit} className="space-y-4">
-        {error && <ErrorNote>{error.message}</ErrorNote>}
+      <form onSubmit={onSubmit} className="grid gap-4">
+        {error && <Notice kind="error">{error.message}</Notice>}
         <BusinessNameField error={error?.fields['businessName']} />
-        <Button type="submit" busy={busy} className="w-full">
+        <BusyButton type="submit" size="lg" busy={busy} className="w-full">
           Create account
-        </Button>
-        <Button look="secondary" className="w-full" disabled={busy} onClick={() => submit(cancelOnboarding)}>
+        </BusyButton>
+        <BusyButton variant="ghost" size="lg" className="w-full" disabled={busy} onClick={() => submit(cancelOnboarding)}>
           Cancel
-        </Button>
+        </BusyButton>
       </form>
     </Page>
   );
@@ -143,10 +144,10 @@ function GoogleChoice() {
   return (
     <>
       <GoogleButton next={destination(params.get('next'))} />
-      <div className="my-5 flex items-center gap-3 text-sm text-stone-600">
-        <span className="h-px flex-1 bg-stone-300" />
+      <div className="my-5 flex items-center gap-3 text-sm text-muted-foreground">
+        <span className="h-px flex-1 bg-border" />
         or
-        <span className="h-px flex-1 bg-stone-300" />
+        <span className="h-px flex-1 bg-border" />
       </div>
     </>
   );
@@ -162,13 +163,18 @@ function LoggedOutPage({ title, children }: { title: string; children: ReactNode
 
 function Page({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-4 py-8">
-      <Logo />
-      <h1 className="mt-2 mb-6 text-2xl font-semibold tracking-tight">{title}</h1>
-      {children}
-      <p className="mt-8 text-sm text-stone-600">
-        A simulated payment gateway. No real money, and no real payment details.
-      </p>
-    </main>
+    <div className="flex min-h-dvh flex-col">
+      <header className="flex h-14 items-center justify-between px-page sm:px-6">
+        <Link to="/" className="rounded-md" aria-label="PayFlow, home">
+          <Logo />
+        </Link>
+        <ThemeMenu />
+      </header>
+      <main className="mx-auto w-full max-w-sm flex-1 px-page pt-[8vh] pb-12">
+        <h1 className="mb-6 text-title">{title}</h1>
+        {children}
+        <TestModeLabel className="mt-8" />
+      </main>
+    </div>
   );
 }

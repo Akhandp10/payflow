@@ -24,11 +24,12 @@ export const session = {
     listeners.forEach((notify) => notify());
   },
   reset: () => session.set(UNKNOWN),
+  subscribe(notify: () => void) {
+    listeners.add(notify);
+    return () => listeners.delete(notify);
+  },
 };
 
 export function useSession(): Session {
-  return useSyncExternalStore((notify) => {
-    listeners.add(notify);
-    return () => listeners.delete(notify);
-  }, session.get);
+  return useSyncExternalStore(session.subscribe, session.get);
 }

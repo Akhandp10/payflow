@@ -1,14 +1,16 @@
 /**
- * Follows Google's branding guidelines: the original logo in its own colours, their text, colours
- * and spacing. It is a link, because the browser has to leave the page.
+ * Follows Google's branding guidelines: the original logo on white, their text, colours and
+ * spacing, in the light and dark version. It is a link, because the browser has to leave the page.
  */
 export function GoogleButton({ next }: { next: string }) {
   return (
     <a
       href={`/auth/start/google?next=${encodeURIComponent(next)}`}
-      className="flex min-h-11 w-full items-center justify-center gap-2.5 rounded-md border border-[#747775] bg-white px-3 text-sm font-medium text-[#1f1f1f] hover:bg-stone-50"
+      className="flex min-h-10 w-full items-center justify-center gap-2.5 rounded-md border border-[#747775] bg-white px-3 text-sm font-medium text-[#1f1f1f] hover:bg-[#f5f5f5] dark:border-[#8e918f] dark:bg-[#131314] dark:text-[#e3e3e3] dark:hover:bg-[#1f1f20]"
     >
-      <GoogleLogo />
+      <span className="grid size-6 place-items-center rounded-sm bg-white">
+        <GoogleLogo />
+      </span>
       Continue with Google
     </a>
   );
@@ -16,7 +18,7 @@ export function GoogleButton({ next }: { next: string }) {
 
 export function GoogleLogo() {
   return (
-    <svg viewBox="0 0 48 48" className="size-5 shrink-0" aria-hidden="true">
+    <svg viewBox="0 0 48 48" className="size-4.5 shrink-0" aria-hidden="true">
       <path
         fill="#EA4335"
         d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"

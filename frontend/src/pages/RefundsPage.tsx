@@ -1,25 +1,57 @@
-import type { Refund } from '../api/types';
-import { PageHeader, ShortId, When } from '../components/details';
-import { PagedTable, type Column } from '../components/Table';
-import { StatusBadge } from '../components/ui';
-import { formatPaise } from '../lib/money';
+import { Undo2 } from 'lucide-react';
+import { Link } from 'react-router';
+import type { Refund } from '@/api/types';
+import { Money, PageHeader, ShortId, StatusBadge, When } from '@/components/basics';
+import { PagedTable, type Columns } from '@/components/DataTable';
+import { Filters } from '@/components/Filters';
+import { useListFilters } from '@/lib/useListFilters';
 
-const COLUMNS: Column<Refund>[] = [
-  { label: 'Refund', cell: (r) => <ShortId id={r.id} /> },
-  { label: 'Payment', cell: (r) => <ShortId id={r.paymentId} /> },
-  { label: 'Amount', alignRight: true, cell: (r) => <span className="tabular-nums">{formatPaise(r.amount)}</span> },
-  { label: 'Status', cell: (r) => <StatusBadge status={r.status} /> },
-  { label: 'Created', cell: (r) => <When time={r.createdAt} /> },
+const COLUMNS: Columns<Refund> = [
+  { id: 'refund', header: 'Refund', cell: ({ row }) => <ShortId id={row.original.id} /> },
+  {
+    id: 'payment',
+    header: 'Payment',
+    cell: ({ row: { original: r } }) => (
+      <Link to={`/payments/${r.paymentId}`} className="rounded-sm text-primary underline-offset-4 hover:underline">
+        <ShortId id={r.paymentId} />
+      </Link>
+    ),
+  },
+  { id: 'receipt', header: 'Receipt', cell: ({ row }) => <span className="break-words">{row.original.receipt ?? '–'}</span> },
+  { id: 'status', header: 'Status', cell: ({ row }) => <StatusBadge status={row.original.status} /> },
+  { id: 'created', header: 'Created', cell: ({ row }) => <When time={row.original.createdAt} /> },
+  {
+    id: 'amount',
+    header: 'Amount',
+    meta: { alignRight: true },
+    cell: ({ row }) => <Money paise={row.original.amount} className="font-medium" />,
+  },
 ];
 
 export function RefundsPage() {
+  const filters = useListFilters();
   return (
     <>
-      <PageHeader title="Refunds" />
-      <PagedTable
+      <PageHeader title="Refunds" description="Money returned to customers. Start a refund from a payment's page." />
+      <Filters filters={filters} search="Search by receipt or ID" statuses={['SUCCEEDED', 'PENDING', 'FAILED']} />
+      <PagedTable<Refund>
+        label="Refunds"
         path="/dashboard/refunds"
+        filters={filters}
         columns={COLUMNS}
-        empty="No refunds yet. You can refund a payment from the Payments page."
+        empty={{
+          icon: Undo2,
+          title: 'No refunds yet',
+          text: (
+            <>
+              Open one of your{' '}
+              <Link to="/payments" className="text-primary underline underline-offset-4">
+                payments
+              </Link>{' '}
+              to refund it.
+            </>
+          ),
+        }}
       />
     </>
   );

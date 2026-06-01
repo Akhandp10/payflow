@@ -1,10 +1,10 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { App } from '../App';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Checkout, PaymentStatus } from '../api/types';
+import { queryClient } from '../lib/query';
 import { fakeServer } from '../test/fakeServer';
+import { openApp } from '../test/openApp';
 
 const VIEW = 'GET /checkout/tok';
 const PAY = 'POST /checkout/tok/payments';
@@ -24,16 +24,11 @@ function checkout(changes: Partial<Checkout> = {}): { body: Checkout } {
 
 const attempt = (status: PaymentStatus) => ({ id: 'p1', amount: 10_050, status });
 
-function open() {
-  return render(
-    <MemoryRouter initialEntries={['/pay/tok']}>
-      <App />
-    </MemoryRouter>,
-  );
-}
+const open = () => openApp('/pay/tok');
 
 const button = (name: RegExp) => screen.findByRole('button', { name });
 
+beforeEach(() => queryClient.clear());
 afterEach(() => vi.useRealTimers());
 
 describe('what the customer sees', () => {
@@ -42,7 +37,7 @@ describe('what the customer sees', () => {
     open();
     expect(await screen.findByText('Chai Shop')).toBeVisible();
     expect(screen.getByRole('heading', { name: '₹100.50' })).toBeVisible();
-    expect(screen.getByText('This is a simulation.')).toBeVisible();
+    expect(screen.getByText('Test mode, no real money')).toBeVisible();
     expect(screen.queryByRole('textbox')).toBeNull();
   });
 
@@ -53,7 +48,7 @@ describe('what the customer sees', () => {
     fakeServer({ [VIEW]: checkout({ status }) });
     open();
     expect(await screen.findByRole('heading', { name: title })).toBeVisible();
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('button', { name: /pay|declined|time out/i })).toBeNull();
   });
 
   it('explains an unknown link', async () => {
@@ -132,15 +127,15 @@ describe('waiting for the bank', () => {
     open();
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(screen.getByText('Waiting for the bank')).toBeVisible();
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('button', { name: /pay|declined|time out/i })).toBeNull();
 
     server.routes[VIEW] = 'network error';
-    await act(() => vi.advanceTimersByTimeAsync(3000));
+    await act(() => vi.advanceTimersByTimeAsync(3050));
     expect(requests()).toBe(2);
     expect(screen.getByText('Waiting for the bank')).toBeVisible();
 
     server.routes[VIEW] = checkout({ status: 'PAID', payment: attempt('SUCCEEDED') });
-    await act(() => vi.advanceTimersByTimeAsync(3000));
+    await act(() => vi.advanceTimersByTimeAsync(3050));
     expect(screen.getByText('Payment successful')).toBeVisible();
 
     await act(() => vi.advanceTimersByTimeAsync(30_000));
