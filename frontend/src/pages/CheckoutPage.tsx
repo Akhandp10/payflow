@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router';
-import { api, ApiError } from '../api/client';
+import type { ApiError } from '../api/client';
 import type { Checkout, CheckoutPayment, TestOutcome } from '../api/types';
 import { Button, ErrorNote, Loading, LoadFailed, Logo } from '../components/ui';
 import { IdempotencyKey } from '../lib/idempotencyKey';
 import { formatPaise } from '../lib/money';
+import { sendOnce } from '../lib/sendOnce';
 import { useApi } from '../lib/useApi';
 
 const POLL_MILLIS = 3000;
@@ -41,16 +42,9 @@ function CheckoutForToken({ token }: { token: string }) {
     setSending(outcome);
     setPayError(undefined);
     try {
-      await api<CheckoutPayment>(`${path}/payments`, {
-        method: 'POST',
-        body: { outcome },
-        idempotencyKey: key.keyFor(outcome),
-      });
-      key.finish();
+      await sendOnce<CheckoutPayment>(key, `${path}/payments`, { outcome });
     } catch (e) {
-      const failure = e as ApiError;
-      setPayError(failure);
-      if (!failure.outcomeUnknown) key.finish();
+      setPayError(e as ApiError);
     }
     reload(); // the server decides what the page shows next
     setSending(undefined);
