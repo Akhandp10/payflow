@@ -202,6 +202,92 @@ class ReportingTest extends IntegrationTest {
                 .andExpect(jsonPath("$.recent[0].type").value("payment.failed"));
     }
 
+    // ---- orders ----
+
+    @Test
+    void refundsAreShownOnOrdersWithoutChangingTheStoredStatus() throws Exception {
+        TestMerchant m = newMerchant();
+        refund(m, payment(m, 1_000, "FULL", "SUCCESS", "2026-05-01T10:00:00Z"), 1_000);
+        refund(m, payment(m, 1_000, "PART", "SUCCESS", "2026-05-01T10:00:00Z"), 400);
+        payment(m, 1_000, "NONE", "SUCCESS", "2026-05-01T10:00:00Z");
+        payment(m, 1_000, "UNPAID", "DECLINE", "2026-05-01T10:00:00Z");
+
+        read(m, "/orders?q=FULL").andExpect(jsonPath("$.items[0].refunded").value(1_000))
+                .andExpect(jsonPath("$.items[0].status").value("PAID"));
+        assertThat(JsonPath.<List<String>>read(read(m, "/orders?refunded=true").andReturn().getResponse()
+                .getContentAsString(), "$.items[*].receipt")).containsExactlyInAnyOrder("FULL", "PART");
+        read(m, "/orders?status=PAID&refunded=false").andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].receipt").value("NONE"));
+        read(m, "/orders?refunded=maybe").andExpect(status().isBadRequest());
+    }
+
+    /** The bank declined or lost this refund, so the order is not "refunded". */
+    @Test
+    void onlySuccessfulRefundsCount() throws Exception {
+        TestMerchant m = newMerchant();
+        String id = payment(m, 1_000, "R", "SUCCESS", "2026-05-01T10:00:00Z");
+        jdbc.update("INSERT INTO refunds (id, payment_id, merchant_id, amount, status, created_at, completed_at) VALUES "
+                + "(gen_random_uuid(), ?::uuid, ?, 300, 'FAILED', now(), now()), "
+                + "(gen_random_uuid(), ?::uuid, ?, 300, 'PENDING', now(), NULL)", id, m.id(), id, m.id());
+        read(m, "/orders").andExpect(jsonPath("$.items[0].refunded").value(0));
+        read(m, "/attention").andExpect(jsonPath("$.pendingRefunds").value(1));
+    }
+
+    @Test
+    void orderDetailTellsTheWholeStoryOfAnOrder() throws Exception {
+        TestMerchant m = newMerchant();
+        TestOrder order = newOrder(m, 10_000);
+        pay(order, "k1", "DECLINE");
+        String paid = JsonPath.read(pay(order, "k2", "SUCCESS").getContentAsString(), "$.id");
+        refund(m, paid, 4_000);
+        jdbc.update("UPDATE outbox_events SET status = 'PUBLISHED', published_at = now() + interval '1 minute' "
+                + "WHERE merchant_id = ? AND type = 'payment.succeeded'", m.id());
+
+        String detail = read(m, "/orders/" + order.id() + "/detail").andExpect(status().isOk())
+                .andExpect(jsonPath("$.order.refunded").value(4_000))
+                .andExpect(jsonPath("$.payments[0].id").value(paid))
+                .andExpect(jsonPath("$.payments[1].status").value("FAILED"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(JsonPath.<List<String>>read(detail, "$.timeline[*].event")).containsExactly("ORDER_CREATED",
+                "PAYMENT_STARTED", "PAYMENT_FAILED", "PAYMENT_STARTED", "PAYMENT_SUCCEEDED",
+                "REFUND_STARTED", "REFUND_SUCCEEDED", "WEBHOOK_SENT");
+        assertThat(JsonPath.<String>read(detail, "$.timeline[7].detail")).isEqualTo("payment.succeeded");
+        assertThat(JsonPath.<List<Integer>>read(detail, "$.ledger[?(@.direction == 'DEBIT')].amount"))
+                .containsExactly(10_000, 4_000);
+        assertThat(JsonPath.<List<Integer>>read(detail, "$.ledger[?(@.direction == 'CREDIT')].amount"))
+                .containsExactly(9_800, 200, 4_000);
+
+        TestOrder unpaid = newOrder(m, 500);
+        read(m, "/orders/" + unpaid.id() + "/detail").andExpect(jsonPath("$.payments.length()").value(0))
+                .andExpect(jsonPath("$.ledger.length()").value(0)).andExpect(jsonPath("$.timeline.length()").value(1));
+    }
+
+    // ---- attention ----
+
+    @Test
+    void attentionCountsWhatIsUnfinishedOrRetrying() throws Exception {
+        TestMerchant m = newMerchant();
+        read(m, "/attention").andExpect(jsonPath("$.processingPayments").value(0))
+                .andExpect(jsonPath("$.nextAttemptAt").isEmpty()).andExpect(jsonPath("$.ledgerBalanced").value(true));
+
+        payment(m, 100, null, "TIMEOUT", "2026-05-01T10:00:00Z");
+        for (int i = 0; i < 3; i++) {
+            payment(m, 100, null, "SUCCESS", "2026-05-01T10:00:00Z");
+        }
+        List<UUID> events = jdbc.queryForList("SELECT id FROM outbox_events WHERE merchant_id = ?", UUID.class, m.id());
+        jdbc.update("UPDATE outbox_events SET attempts = 2, last_error = 'Hookline answered 503', "
+                + "available_at = '2026-05-01T10:00:40Z' WHERE id = ?", events.get(0));
+        jdbc.update("UPDATE outbox_events SET status = 'FAILED', last_error = 'x' WHERE id = ?", events.get(1));
+
+        String answer = read(m, "/attention").andExpect(jsonPath("$.processingPayments").value(1))
+                .andExpect(jsonPath("$.retryingWebhooks").value(1))
+                .andExpect(jsonPath("$.nextAttemptAt").value("2026-05-01T10:00:40Z"))
+                .andExpect(jsonPath("$.failedWebhooks").value(1))
+                .andExpect(jsonPath("$.ledgerBalanced").value(true))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(answer).as("internal errors stay internal").doesNotContain("503");
+    }
+
     // ---- CSV ----
 
     @Test
@@ -237,6 +323,11 @@ class ReportingTest extends IntegrationTest {
             read(b, list).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
         }
         read(b, "/payments/" + id + "/detail").andExpect(status().isNotFound());
+        String orderId = jdbc.queryForObject("SELECT order_id FROM payments WHERE id = ?::uuid", String.class, id);
+        read(b, "/orders/" + orderId + "/detail").andExpect(status().isNotFound());
+        read(a, "/orders/" + orderId + "/detail").andExpect(status().isOk());
+        payment(a, 100, null, "TIMEOUT", "2026-05-01T10:00:00Z");
+        read(b, "/attention").andExpect(jsonPath("$.processingPayments").value(0));
         read(b, "/webhooks").andExpect(jsonPath("$.recent.length()").value(0));
         read(b, "/overview?from=2026-05-01&to=2026-05-01").andExpect(jsonPath("$.volume").value(0));
         assertThat(read(b, "/payments/export").andReturn().getResponse().getContentAsString())

@@ -24,7 +24,11 @@ final class Reports {
             PaymentStatus status, Instant createdAt, Instant completedAt) {
     }
 
-    record OrderRow(UUID id, long amount, String receipt, OrderStatus status, String checkoutToken,
+    /**
+     * @param status   as stored: a refund does not change it
+     * @param refunded successful refunds only
+     */
+    record OrderRow(UUID id, long amount, long refunded, String receipt, OrderStatus status, String checkoutToken,
             Instant createdAt, Instant expiresAt) {
     }
 
@@ -69,15 +73,35 @@ final class Reports {
 
     enum TimelineEvent {
         ORDER_CREATED,
+        ORDER_EXPIRED,
         PAYMENT_STARTED,
         PAYMENT_SUCCEEDED,
         PAYMENT_FAILED,
         REFUND_STARTED,
         REFUND_SUCCEEDED,
-        REFUND_FAILED
+        REFUND_FAILED,
+        /** Hookline accepted the event. We do not know when the merchant's server got it. */
+        WEBHOOK_SENT
     }
 
-    record TimelineRow(TimelineEvent event, Instant at, long amount) {
+    /** @param detail the event type of a webhook, otherwise null */
+    record TimelineRow(TimelineEvent event, Instant at, long amount, String detail) {
+    }
+
+    /** @param payments every attempt, newest first */
+    record OrderDetail(OrderRow order, List<PaymentRow> payments, List<TimelineRow> timeline, List<EntryRow> ledger,
+            List<RefundRow> refunds, List<WebhookRow> webhooks) {
+    }
+
+    /**
+     * What a merchant should know about right now.
+     *
+     * @param retryingWebhooks events that Hookline did not accept at the first attempt
+     * @param nextAttemptAt    when the next of them is sent again, or null
+     * @param ledgerBalanced   debits equal credits in every transaction of this merchant
+     */
+    record Attention(long processingPayments, long pendingRefunds, long retryingWebhooks, Instant nextAttemptAt,
+            long failedWebhooks, boolean ledgerBalanced) {
     }
 
     record PaymentDetail(PaymentRow payment, List<TimelineRow> timeline, List<EntryRow> ledger,

@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
+import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,8 +31,8 @@ class CheckoutController {
     }
 
     /** @param payment the latest attempt, or null if nobody has tried to pay yet */
-    record CheckoutView(String businessName, long amount, String currency, OrderStatus status, Instant expiresAt,
-            CheckoutPayment payment) {
+    record CheckoutView(UUID orderId, String receipt, String businessName, long amount, String currency,
+            OrderStatus status, Instant expiresAt, CheckoutPayment payment) {
     }
 
     private final OrderService orders;
@@ -47,7 +48,8 @@ class CheckoutController {
     @GetMapping
     CheckoutView view(@PathVariable String token) {
         CheckoutOrder order = orders.getByToken(token);
-        return new CheckoutView(merchants.businessName(order.merchantId()), order.amount(), order.currency(),
+        return new CheckoutView(order.id(), order.receipt(), merchants.businessName(order.merchantId()),
+                order.amount(), order.currency(),
                 order.status(), order.expiresAt(), payments.latestFor(order.id()).orElse(null));
     }
 

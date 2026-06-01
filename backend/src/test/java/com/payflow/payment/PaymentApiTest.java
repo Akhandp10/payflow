@@ -268,6 +268,7 @@ class PaymentApiTest extends IntegrationTest {
         TestOrder order = newOrder(newMerchant(), 10_000);
         mvc.perform(get("/checkout/" + order.token())).andExpect(status().isOk())
                 .andExpect(jsonPath("$.amount").value(10_000))
+                .andExpect(jsonPath("$.orderId").value(order.id()))
                 .andExpect(jsonPath("$.merchantId").doesNotExist());
         mvc.perform(get("/checkout/wrong-token")).andExpect(status().isNotFound());
         mvc.perform(get("/checkout/" + order.id())).andExpect(status().isNotFound());

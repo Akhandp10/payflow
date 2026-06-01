@@ -7,8 +7,10 @@ import com.payflow.outbox.EventType;
 import com.payflow.outbox.OutboxService;
 import com.payflow.payment.PaymentStatus;
 import com.payflow.refund.RefundStatus;
+import com.payflow.reporting.Reports.Attention;
 import com.payflow.reporting.Reports.Day;
 import com.payflow.reporting.Reports.LedgerRow;
+import com.payflow.reporting.Reports.OrderDetail;
 import com.payflow.reporting.Reports.OrderRow;
 import com.payflow.reporting.Reports.Overview;
 import com.payflow.reporting.Reports.Page;
@@ -106,15 +108,37 @@ class ReportController {
         if (payment == null) {
             throw ApiException.notFound("Payment not found");
         }
-        List<RefundRow> refunds = store.refundsOf(merchantId, id);
-        return new PaymentDetail(payment, timeline(merchantId, payment, refunds), store.entriesOf(merchantId, id),
-                refunds, store.webhooksOf(merchantId, id));
+        OrderRow order = store.order(merchantId, payment.orderId());
+        List<RefundRow> refunds = store.refundsOf(merchantId, List.of(id));
+        List<WebhookRow> webhooks = store.webhooksOf(merchantId, List.of(id));
+        return new PaymentDetail(payment, timeline(order, List.of(payment), refunds, webhooks),
+                store.entriesOf(merchantId, List.of(id)), refunds, webhooks);
     }
 
+    /** @param refunded true: only orders with a refund, false: only orders without one */
     @GetMapping("/orders")
     Page<OrderRow> orders(@MerchantId UUID merchantId, @RequestParam(required = false) OrderStatus status,
-            @Valid @ParameterObject ListFilter filter) {
-        return store.orders(merchantId, status, filter);
+            @RequestParam(required = false) Boolean refunded, @Valid @ParameterObject ListFilter filter) {
+        return store.orders(merchantId, status, refunded, filter);
+    }
+
+    @GetMapping("/orders/{id}/detail")
+    OrderDetail order(@MerchantId UUID merchantId, @PathVariable UUID id) {
+        OrderRow order = store.order(merchantId, id);
+        if (order == null) {
+            throw ApiException.notFound("Order not found");
+        }
+        List<PaymentRow> payments = store.paymentsOf(merchantId, id);
+        List<UUID> paymentIds = payments.stream().map(PaymentRow::id).toList();
+        List<RefundRow> refunds = store.refundsOf(merchantId, paymentIds);
+        List<WebhookRow> webhooks = store.webhooksOf(merchantId, paymentIds);
+        return new OrderDetail(order, payments, timeline(order, payments, refunds, webhooks),
+                store.entriesOf(merchantId, paymentIds), refunds, webhooks);
+    }
+
+    @GetMapping("/attention")
+    Attention attention(@MerchantId UUID merchantId) {
+        return store.attention(merchantId);
     }
 
     @GetMapping("/refunds")
@@ -134,22 +158,33 @@ class ReportController {
         return new WebhookInfo(outbox.isPublishing(), merchantId, types, store.recentWebhooks(merchantId));
     }
 
-    private List<TimelineRow> timeline(UUID merchantId, PaymentRow payment, List<RefundRow> refunds) {
+    /** Oldest first. */
+    private static List<TimelineRow> timeline(OrderRow order, List<PaymentRow> payments, List<RefundRow> refunds,
+            List<WebhookRow> webhooks) {
         List<TimelineRow> events = new ArrayList<>();
-        events.add(new TimelineRow(TimelineEvent.ORDER_CREATED,
-                store.orderCreatedAt(merchantId, payment.orderId()), payment.amount()));
-        events.add(new TimelineRow(TimelineEvent.PAYMENT_STARTED, payment.createdAt(), payment.amount()));
-        if (payment.completedAt() != null) {
-            events.add(new TimelineRow(payment.status() == PaymentStatus.SUCCEEDED
-                    ? TimelineEvent.PAYMENT_SUCCEEDED : TimelineEvent.PAYMENT_FAILED,
-                    payment.completedAt(), payment.amount()));
+        events.add(new TimelineRow(TimelineEvent.ORDER_CREATED, order.createdAt(), order.amount(), null));
+        if (order.status() == OrderStatus.EXPIRED) {
+            events.add(new TimelineRow(TimelineEvent.ORDER_EXPIRED, order.expiresAt(), order.amount(), null));
+        }
+        for (PaymentRow payment : payments) {
+            events.add(new TimelineRow(TimelineEvent.PAYMENT_STARTED, payment.createdAt(), payment.amount(), null));
+            if (payment.completedAt() != null) {
+                events.add(new TimelineRow(payment.status() == PaymentStatus.SUCCEEDED
+                        ? TimelineEvent.PAYMENT_SUCCEEDED : TimelineEvent.PAYMENT_FAILED,
+                        payment.completedAt(), payment.amount(), null));
+            }
         }
         for (RefundRow refund : refunds) {
-            events.add(new TimelineRow(TimelineEvent.REFUND_STARTED, refund.createdAt(), refund.amount()));
+            events.add(new TimelineRow(TimelineEvent.REFUND_STARTED, refund.createdAt(), refund.amount(), null));
             if (refund.completedAt() != null) {
                 events.add(new TimelineRow(refund.status() == RefundStatus.SUCCEEDED
                         ? TimelineEvent.REFUND_SUCCEEDED : TimelineEvent.REFUND_FAILED,
-                        refund.completedAt(), refund.amount()));
+                        refund.completedAt(), refund.amount(), null));
+            }
+        }
+        for (WebhookRow webhook : webhooks) {
+            if (webhook.publishedAt() != null) {
+                events.add(new TimelineRow(TimelineEvent.WEBHOOK_SENT, webhook.publishedAt(), 0, webhook.type()));
             }
         }
         events.sort(Comparator.comparing(TimelineRow::at)); // keeps the order above for equal times
