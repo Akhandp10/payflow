@@ -1,7 +1,7 @@
-import { Search, X } from 'lucide-react';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { X } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import type { ListFilters, Range } from '@/lib/useListFilters';
-import { statusText } from './basics';
+import { Segmented } from './Segmented';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { NativeSelect, NativeSelectOption } from './ui/native-select';
@@ -10,8 +10,6 @@ interface FiltersProps {
   filters: ListFilters;
   /** Leave out for lists that cannot be searched. */
   search?: string;
-  statuses?: string[];
-  children?: ReactNode;
 }
 
 const RANGE_NAMES: Record<Range, string> = {
@@ -23,65 +21,58 @@ const RANGE_NAMES: Record<Range, string> = {
   custom: 'Choose dates',
 };
 
-export function Filters({ filters, search, statuses, children }: FiltersProps) {
+export function Filters({ filters, search }: FiltersProps) {
   return (
-    <div role="search" className="mb-3 flex flex-wrap items-center gap-2">
+    <div role="search" className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
       {search && <SearchField filters={filters} label={search} />}
-      {statuses && (
-        <NativeSelect
-          aria-label="Status"
-          className="bg-card"
+      {filters.statuses.length > 0 && (
+        <Segmented
+          label="Status"
+          look="separate"
+          options={[{ value: '', name: 'All' }, ...filters.statuses]}
           value={filters.status}
-          onChange={(e) => filters.set({ status: e.target.value })}
+          onChange={(status) => filters.set({ status })}
+        />
+      )}
+      <div className="flex flex-wrap items-center gap-2 md:ml-auto">
+        {filters.active && (
+          <Button variant="ghost" className="px-3" onClick={filters.clear}>
+            <X aria-hidden="true" />
+            Clear
+          </Button>
+        )}
+        {filters.range === 'custom' && (
+          <div className="flex items-center gap-2">
+            <Input
+              type="date"
+              aria-label="From"
+              className="w-37 px-2.5 text-sm"
+              max={filters.to || undefined}
+              value={filters.from}
+              onChange={(e) => filters.set({ from: e.target.value })}
+            />
+            <Input
+              type="date"
+              aria-label="To"
+              className="w-37 px-2.5 text-sm"
+              min={filters.from || undefined}
+              value={filters.to}
+              onChange={(e) => filters.set({ to: e.target.value })}
+            />
+          </div>
+        )}
+        <NativeSelect
+          aria-label="Date"
+          value={filters.range}
+          onChange={(e) => filters.set({ range: e.target.value, from: '', to: '' })}
         >
-          <NativeSelectOption value="">Any status</NativeSelectOption>
-          {statuses.map((status) => (
-            <NativeSelectOption key={status} value={status}>
-              {statusText(status)}
+          {Object.entries(RANGE_NAMES).map(([value, name]) => (
+            <NativeSelectOption key={value} value={value}>
+              {name}
             </NativeSelectOption>
           ))}
         </NativeSelect>
-      )}
-      <NativeSelect
-        aria-label="Date"
-        className="bg-card"
-        value={filters.range}
-        onChange={(e) => filters.set({ range: e.target.value, from: '', to: '' })}
-      >
-        {Object.entries(RANGE_NAMES).map(([value, name]) => (
-          <NativeSelectOption key={value} value={value}>
-            {name}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
-      {filters.range === 'custom' && (
-        <div className="flex items-center gap-2">
-          <Input
-            type="date"
-            aria-label="From"
-            className="w-36 bg-card"
-            max={filters.to || undefined}
-            value={filters.from}
-            onChange={(e) => filters.set({ from: e.target.value })}
-          />
-          <span aria-hidden="true">–</span>
-          <Input
-            type="date"
-            aria-label="To"
-            className="w-36 bg-card"
-            min={filters.from || undefined}
-            value={filters.to}
-            onChange={(e) => filters.set({ to: e.target.value })}
-          />
-        </div>
-      )}
-      {filters.active && (
-        <Button variant="ghost" onClick={filters.clear}>
-          <X aria-hidden="true" />
-          Clear
-        </Button>
-      )}
-      {children && <div className="ml-auto">{children}</div>}
+      </div>
     </div>
   );
 }
@@ -96,15 +87,13 @@ function SearchField({ filters, label }: { filters: ListFilters; label: string }
     return () => clearTimeout(timer.current);
   }, [filters.q]);
   return (
-    <div className="relative w-full sm:w-72">
-      <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+    <div className="w-full sm:w-72 xl:w-88">
       <Input
         ref={input}
         type="search"
         aria-label={label}
         placeholder={label}
         maxLength={100}
-        className="bg-card pl-9"
         defaultValue={filters.q}
         onChange={(e) => {
           const q = e.target.value.trim();

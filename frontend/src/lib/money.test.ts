@@ -31,7 +31,7 @@ describe('formatPaise', () => {
     [1, '₹0.01'],
     [10_050, '₹100.50'],
     [10_000_000, '₹1,00,000.00'],
-    [-200, '-₹2.00'],
+    [-200, '−₹2.00'],
   ])('shows %i paise as %s', (paise, text) => {
     expect(formatPaise(paise)).toBe(text);
   });

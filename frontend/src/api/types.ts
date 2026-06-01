@@ -30,6 +30,8 @@ export type TestOutcome = 'SUCCESS' | 'DECLINE' | 'TIMEOUT';
 export interface Order {
   id: string;
   amount: number;
+  /** Successful refunds only. Missing in the answer to a new order. */
+  refunded?: number;
   receipt: string | null;
   status: OrderStatus;
   checkoutToken: string;
@@ -94,16 +96,36 @@ export interface WebhookInfo {
 
 export type TimelineEvent =
   | 'ORDER_CREATED'
+  | 'ORDER_EXPIRED'
   | 'PAYMENT_STARTED'
   | 'PAYMENT_SUCCEEDED'
   | 'PAYMENT_FAILED'
   | 'REFUND_STARTED'
   | 'REFUND_SUCCEEDED'
-  | 'REFUND_FAILED';
+  | 'REFUND_FAILED'
+  | 'WEBHOOK_SENT';
+
+export interface TimelineRow {
+  event: TimelineEvent;
+  at: string;
+  amount: number;
+  /** The event type of a webhook. */
+  detail: string | null;
+}
+
+export interface OrderDetail {
+  order: Order & { refunded: number };
+  /** Every attempt, newest first. */
+  payments: Payment[];
+  timeline: TimelineRow[];
+  ledger: EntryRow[];
+  refunds: Refund[];
+  webhooks: Webhook[];
+}
 
 export interface PaymentDetail {
   payment: Payment;
-  timeline: { event: TimelineEvent; at: string; amount: number }[];
+  timeline: TimelineRow[];
   ledger: EntryRow[];
   refunds: Refund[];
   webhooks: Webhook[];
@@ -116,6 +138,15 @@ export interface Day {
   failed: number;
   refunded: number;
   refunds: number;
+}
+
+export interface Attention {
+  processingPayments: number;
+  pendingRefunds: number;
+  retryingWebhooks: number;
+  nextAttemptAt: string | null;
+  failedWebhooks: number;
+  ledgerBalanced: boolean;
 }
 
 export interface Overview extends Omit<Day, 'date'> {
@@ -144,6 +175,8 @@ export interface CheckoutPayment {
 }
 
 export interface Checkout {
+  orderId: string;
+  receipt: string | null;
   businessName: string;
   amount: number;
   status: OrderStatus;

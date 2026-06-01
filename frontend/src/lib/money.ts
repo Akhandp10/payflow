@@ -33,5 +33,5 @@ export function paiseToInput(paise: number): string {
 /** 10000000 becomes "₹1,00,000.00". */
 export function formatPaise(paise: number): string {
   const [rupees, rest] = paiseToInput(Math.abs(paise)).split('.');
-  return `${paise < 0 ? '-' : ''}₹${Number(rupees).toLocaleString('en-IN')}.${rest}`;
+  return `${paise < 0 ? '−' : ''}₹${Number(rupees).toLocaleString('en-IN')}.${rest}`;
 }
