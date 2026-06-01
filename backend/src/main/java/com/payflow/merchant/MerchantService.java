@@ -97,6 +97,13 @@ public class MerchantService {
         return viewOf(find(merchantId));
     }
 
+    @Transactional
+    View rename(UUID merchantId, String businessName) {
+        Merchant merchant = find(merchantId);
+        merchant.setBusinessName(businessName.strip());
+        return viewOf(merchant);
+    }
+
     /** The name customers see on the checkout page. */
     @Transactional(readOnly = true)
     public String businessName(UUID merchantId) {

@@ -91,10 +91,12 @@ class PaymentTransactions {
             payment.succeed(clock.instant());
             orders.markPaid(orderId);
             ledger.post(LedgerTransactionType.PAYMENT, paymentId, entriesFor(payment));
-            outbox.append(payment.getMerchantId(), EventType.PAYMENT_SUCCEEDED, PaymentEvent.of(payment));
+            outbox.append(payment.getMerchantId(), paymentId, EventType.PAYMENT_SUCCEEDED,
+                    PaymentEvent.of(payment));
         } else {
             payment.fail(clock.instant());
-            outbox.append(payment.getMerchantId(), EventType.PAYMENT_FAILED, PaymentEvent.of(payment));
+            outbox.append(payment.getMerchantId(), paymentId, EventType.PAYMENT_FAILED,
+                    PaymentEvent.of(payment));
         }
         return idempotency.complete(paymentId, HttpStatus.CREATED.value(), CheckoutPayment.of(payment));
     }

@@ -72,7 +72,8 @@ class RefundTransactions {
             ledger.post(LedgerTransactionType.REFUND, refundId, List.of(
                     Entry.debit(Account.merchantPayable(refund.getMerchantId()), refund.getAmount()),
                     Entry.credit(Account.bankClearing(), refund.getAmount())));
-            outbox.append(refund.getMerchantId(), EventType.REFUND_SUCCEEDED, RefundEvent.of(refund));
+            outbox.append(refund.getMerchantId(), refund.getPaymentId(), EventType.REFUND_SUCCEEDED,
+                    RefundEvent.of(refund));
         } else {
             refund.fail(clock.instant());
         }

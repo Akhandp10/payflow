@@ -119,7 +119,7 @@ public abstract class IntegrationTest {
                 .andReturn().getResponse().getContentAsString();
     }
 
-    protected record TestOrder(String id, String token) {
+    public record TestOrder(String id, String token) {
     }
 
     protected TestOrder newOrder(TestMerchant m, long amount) throws Exception {

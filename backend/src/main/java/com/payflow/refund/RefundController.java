@@ -5,7 +5,6 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
@@ -16,7 +15,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -48,13 +46,5 @@ class RefundController {
     @GetMapping({"/api/v1/payments/{paymentId}/refunds", "/dashboard/payments/{paymentId}/refunds"})
     List<RefundView> list(@MerchantId UUID merchantId, @PathVariable UUID paymentId) {
         return refunds.list(merchantId, paymentId);
-    }
-
-    @GetMapping("/dashboard/refunds")
-    RefundService.RefundPage listAll(
-            @MerchantId UUID merchantId,
-            @RequestParam(defaultValue = "0") @Min(0) @Max(10_000) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-        return refunds.listAll(merchantId, page, size);
     }
 }

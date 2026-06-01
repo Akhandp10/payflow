@@ -38,6 +38,10 @@ class Merchant {
         return businessName;
     }
 
+    void setBusinessName(String businessName) {
+        this.businessName = businessName;
+    }
+
     String getEmail() {
         return email;
     }

@@ -55,7 +55,7 @@ class OrderController {
         return orders.get(merchantId, id);
     }
 
-    @GetMapping({"/api/v1/orders", "/dashboard/orders"})
+    @GetMapping("/api/v1/orders")
     OrderService.OrderPage list(
             @MerchantId UUID merchantId,
             @RequestParam(defaultValue = "0") @Min(0) @Max(10_000) int page,

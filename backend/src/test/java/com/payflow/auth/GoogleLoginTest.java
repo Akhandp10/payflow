@@ -192,7 +192,7 @@ class GoogleLoginTest extends IntegrationTest {
         GoogleUser user = GoogleUser.random();
         String id = merchantId(newGoogleMerchant(user));
 
-        assertThat(logIn(user).page()).isEqualTo("/orders");
+        assertThat(logIn(user).page()).isEqualTo("/overview");
         GoogleUser renamed = new GoogleUser(user.subject(), "new-address@gmail.com", true);
         assertThat(merchantId(logIn(renamed).session())).isEqualTo(id);
 
@@ -317,9 +317,9 @@ class GoogleLoginTest extends IntegrationTest {
 
     @ParameterizedTest
     @CsvSource(nullValues = "none", value = {
-            "none, /orders", "/payments, /payments", "/settings, /settings",
-            "https://evil.example, /orders", "//evil.example, /orders", "/\\evil.example, /orders",
-            "/orders/../auth/logout, /orders", "javascript:alert(1), /orders", "/unknown, /orders"})
+            "none, /overview", "/payments, /payments", "/settings, /settings",
+            "https://evil.example, /overview", "//evil.example, /overview", "/\\evil.example, /overview",
+            "/orders/../auth/logout, /overview", "javascript:alert(1), /overview", "/unknown, /overview"})
     void leadsOnlyToKnownPages(String next, String page) throws Exception {
         GoogleUser user = GoogleUser.random();
         newGoogleMerchant(user);
@@ -373,7 +373,7 @@ class GoogleLoginTest extends IntegrationTest {
                 .andExpect(jsonPath("$.password").value(false)).andExpect(jsonPath("$.google").value(true));
 
         assertThat(runTogether(10, i -> () -> unlink(session))).containsOnly(409);
-        assertThat(logIn(user).page()).isEqualTo("/orders");
+        assertThat(logIn(user).page()).isEqualTo("/overview");
 
         // With a password there is another way in, so Google can go
         postJson("/dashboard/login-methods/password", session, "{\"password\":\"short\"}", 400);

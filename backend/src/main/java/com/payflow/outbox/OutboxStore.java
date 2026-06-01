@@ -16,13 +16,14 @@ class OutboxStore {
         this.jdbc = jdbc;
     }
 
-    void insert(UUID id, UUID merchantId, String type, String payload) {
+    void insert(UUID id, UUID merchantId, UUID paymentId, String type, String payload) {
         jdbc.sql("""
-                INSERT INTO outbox_events (id, merchant_id, type, payload)
-                VALUES (:id, :merchantId, :type, CAST(:payload AS jsonb))
+                INSERT INTO outbox_events (id, merchant_id, payment_id, type, payload)
+                VALUES (:id, :merchantId, :paymentId, :type, CAST(:payload AS jsonb))
                 """)
                 .param("id", id)
                 .param("merchantId", merchantId)
+                .param("paymentId", paymentId)
                 .param("type", type)
                 .param("payload", payload)
                 .update();

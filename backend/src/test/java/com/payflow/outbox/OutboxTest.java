@@ -92,7 +92,7 @@ class OutboxTest extends IntegrationTest {
 
     @Test
     void eventCannotBeSavedOutsideATransaction() {
-        assertThatThrownBy(() -> outbox.append(UUID.randomUUID(), EventType.PAYMENT_FAILED, Map.of()))
+        assertThatThrownBy(() -> outbox.append(UUID.randomUUID(), UUID.randomUUID(), EventType.PAYMENT_FAILED, Map.of()))
                 .isInstanceOf(IllegalTransactionStateException.class);
     }
 
