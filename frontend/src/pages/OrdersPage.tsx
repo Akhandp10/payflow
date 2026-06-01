@@ -1,10 +1,23 @@
-import { ExternalLink, Plus, ReceiptText } from 'lucide-react';
+import { ReceiptText } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import type { Order } from '@/api/types';
-import { BusyButton, CopyButton, Field, Money, Notice, PageHeader, ShortId, StatusBadge, When } from '@/components/basics';
+import {
+  BusyButton,
+  Field,
+  LINK,
+  Money,
+  Notice,
+  PageHeader,
+  Receipt,
+  ShortId,
+  shownStatus,
+  StatusBadge,
+  When,
+} from '@/components/basics';
 import { PagedTable, type Columns } from '@/components/DataTable';
 import { Filters } from '@/components/Filters';
+import { checkoutLink, CopyCheckoutLink, OpenCheckout } from '@/components/OpenCheckout';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -18,60 +31,59 @@ import { IdempotencyKey } from '@/lib/idempotencyKey';
 import { parseRupees } from '@/lib/money';
 import { refreshDashboard } from '@/lib/query';
 import { sendOnce } from '@/lib/sendOnce';
-import { useListFilters } from '@/lib/useListFilters';
+import { useListFilters, type StatusOption } from '@/lib/useListFilters';
 import { useSubmit } from '@/lib/useSubmit';
 
-const checkoutLink = (order: Order) => `${window.location.origin}/pay/${order.checkoutToken}`;
+/** "Paid" and "Refunded" do not overlap, so every filter matches the badges in its list. */
+const STATUSES: StatusOption[] = [
+  { value: 'PAID', name: 'Paid', query: { status: 'PAID', refunded: 'false' } },
+  { value: 'REFUNDED', name: 'Refunded', query: { refunded: 'true' } },
+  { value: 'CREATED', name: 'Created' },
+  { value: 'EXPIRED', name: 'Expired' },
+];
 
 const COLUMNS: Columns<Order> = [
-  { id: 'order', header: 'Order', cell: ({ row }) => <ShortId id={row.original.id} /> },
-  { id: 'receipt', header: 'Receipt', cell: ({ row }) => <span className="break-words">{row.original.receipt ?? '–'}</span> },
-  { id: 'status', header: 'Status', cell: ({ row }) => <StatusBadge status={row.original.status} /> },
-  { id: 'created', header: 'Created', cell: ({ row }) => <When time={row.original.createdAt} /> },
+  {
+    id: 'order',
+    header: 'Order',
+    cell: ({ row }) => (
+      <Link to={`/orders/${row.original.id}`} className={LINK}>
+        <ShortId id={row.original.id} />
+      </Link>
+    ),
+  },
+  { id: 'receipt', header: 'Receipt', cell: ({ row }) => <Receipt receipt={row.original.receipt} /> },
   {
     id: 'amount',
     header: 'Amount',
     meta: { alignRight: true },
-    cell: ({ row }) => <Money paise={row.original.amount} className="font-medium" />,
+    cell: ({ row }) => <Money paise={row.original.amount} className="font-semibold" />,
   },
   {
-    id: 'actions',
-    header: '',
-    meta: { alignRight: true },
-    cell: ({ row }) => (row.original.status === 'CREATED' ? <OpenCheckout order={row.original} /> : null),
+    id: 'status',
+    header: 'Status',
+    cell: ({ row: { original: o } }) => <StatusBadge status={shownStatus({ ...o, refunded: o.refunded ?? 0 })} />,
   },
+  { id: 'created', header: 'Created', cell: ({ row }) => <When time={row.original.createdAt} /> },
 ];
 
-function OpenCheckout({ order }: { order: Order }) {
-  return (
-    <Button variant="link" className="h-7 px-0 has-[>svg]:px-0" asChild>
-      <a href={checkoutLink(order)} target="_blank" rel="noreferrer">
-        Open checkout
-        <ExternalLink aria-hidden="true" />
-        <span className="sr-only">(new tab)</span>
-      </a>
-    </Button>
-  );
-}
-
 export function OrdersPage() {
-  const filters = useListFilters();
+  const filters = useListFilters(STATUSES);
   const [params] = useSearchParams();
   const [creating, setCreating] = useState(params.has('create'));
   return (
     <>
-      <PageHeader title="Orders" description="What you want to be paid for. Each order has its own checkout link.">
-        <Button onClick={() => setCreating(true)}>
-          <Plus aria-hidden="true" />
+      <PageHeader title="Orders">
+        <Button size="lg" onClick={() => setCreating(true)}>
           Create order
         </Button>
       </PageHeader>
-      <Filters filters={filters} search="Search by receipt or ID" statuses={['CREATED', 'PAID', 'EXPIRED']} />
       <PagedTable<Order>
         label="Orders"
         path="/dashboard/orders"
         filters={filters}
         columns={COLUMNS}
+        toolbar={<Filters filters={filters} search="Search order ID or receipt" />}
         empty={{ icon: ReceiptText, title: 'No orders yet', text: 'Create one to get a checkout link.' }}
       />
       {creating && <CreateOrder onClose={() => setCreating(false)} />}
@@ -108,8 +120,8 @@ function CreateOrder({ onClose }: { onClose: () => void }) {
               <DialogDescription>Send this link to your customer. It works for 30 minutes.</DialogDescription>
             </DialogHeader>
             <p className="rounded-md bg-muted p-3 font-mono text-xs break-all">{checkoutLink(created)}</p>
-            <div className="flex flex-wrap items-center gap-4">
-              <CopyButton text={checkoutLink(created)} label="Copy link" />
+            <div className="flex flex-wrap items-center gap-3">
+              <CopyCheckoutLink order={created} />
               <OpenCheckout order={created} />
             </div>
             <DialogFooter>
