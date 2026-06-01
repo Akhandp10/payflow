@@ -6,6 +6,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
@@ -59,7 +60,7 @@ public class OrderService {
         if (order.getStatus() != OrderStatus.CREATED) {
             throw ApiException.conflict("Order is already " + order.getStatus());
         }
-        if (!clock.instant().isBefore(order.getExpiresAt())) {
+        if (isOverdue(order)) {
             throw ApiException.conflict("Order has expired");
         }
     }
@@ -73,6 +74,28 @@ public class OrderService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void markPaid(UUID orderId) {
         lock(orderId).markPaid();
+    }
+
+    /** Unpaid orders past their expiry time, in batches: the ones after the given ID. */
+    @Transactional(readOnly = true)
+    public List<UUID> findOverdue(UUID after) {
+        return orders.findOverdueIds(clock.instant(), after, Limit.of(100));
+    }
+
+    /** Locks the order and returns whether it is still unpaid and past its expiry time. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean lockIfOverdue(UUID orderId) {
+        Order order = lock(orderId);
+        return order.getStatus() == OrderStatus.CREATED && isOverdue(order);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void markExpired(UUID orderId) {
+        lock(orderId).markExpired();
+    }
+
+    private boolean isOverdue(Order order) {
+        return !clock.instant().isBefore(order.getExpiresAt());
     }
 
     private Order lock(UUID orderId) {
