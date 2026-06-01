@@ -1,0 +1,18 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-brand-50: #eef7f5;
+  --color-brand-100: #d5ebe7;
+  --color-brand-600: #14746c;
+  --color-brand-700: #0f5c56;
+  --color-brand-800: #0c4843;
+}
+
+@layer base {
+  body {
+    @apply bg-stone-50 text-stone-900 antialiased;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand-600;
+  }
+}
