@@ -165,18 +165,20 @@ class RefundApiTest extends IntegrationTest {
         verify(bank, times(1)).refund(any(), anyLong());
     }
 
-    @Test
-    void parallelRefundsNeverExceedThePayment() throws Exception {
+    /** 50 refunds at once. With 6000 only one fits, so even the very first ones compete. */
+    @ParameterizedTest
+    @CsvSource({"6000, 1", "700, 14"})
+    void parallelRefundsNeverExceedThePayment(long amount, int thatFit) throws Exception {
         TestMerchant m = newMerchant();
         String payment = paidPayment(m);
 
-        // 50 refunds of 700 ask for 35000 in total, but only 14 of them (9800) fit into 10000
-        List<Integer> statuses = runTogether(50, i -> () -> refund(m, payment, "r-" + i, "700").getStatus());
+        List<Integer> statuses = runTogether(
+                50, i -> () -> refund(m, payment, "r-" + i, String.valueOf(amount)).getStatus());
 
         assertThat(statuses).containsOnly(201, 409);
-        assertThat(statuses.stream().filter(s -> s == 201)).hasSize(14);
-        assertThat(succeededTotal(payment)).isEqualTo(9_800);
-        assertThat(balance(m)).isZero();
+        assertThat(statuses.stream().filter(s -> s == 201)).hasSize(thatFit);
+        assertThat(succeededTotal(payment)).isEqualTo(amount * thatFit);
+        assertThat(balance(m)).isEqualTo(9_800 - amount * thatFit);
     }
 
     @Test
