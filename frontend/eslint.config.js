@@ -7,4 +7,5 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   reactHooks.configs.flat.recommended,
+  { files: ['e2e/**/*.mjs'], languageOptions: { globals: { Buffer: false, URL: false, URLSearchParams: false } } },
 );

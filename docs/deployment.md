@@ -5,8 +5,10 @@
 ## Steps
 
 1. Push this repository to GitHub.
-2. In Render, choose **New > Blueprint**, select the repository and confirm. Render creates the database, generates `JWT_SECRET` and starts both services.
-3. Open the address of the `payflow` service and create an account.
+2. In Render, choose **New > Blueprint**, select the repository and confirm. Render asks for `APP_URL`: enter the address that the `payflow` service will get, such as `https://payflow.onrender.com`, without a path. Leave the Google values empty if you do not use Google login. Render then creates the database and starts both services.
+3. Check that `APP_URL` matches the real address of the `payflow` service, and correct it if Render chose another name.
+4. Open that address and create an account.
+5. For Google login, follow [google-login.md](google-login.md) with this address.
 
 The database tables are created by Flyway when the backend starts.
 
@@ -22,7 +24,8 @@ For a demo that is always ready, use a paid plan for the backend and the databas
 | Variable | Service | Meaning |
 |---|---|---|
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | backend | Database connection |
-| `JWT_SECRET` | backend | Signs login tokens. At least 32 characters. Changing it logs everyone out |
+| `APP_URL` | backend | The address people open in the browser. With `https`, all cookies are marked `Secure` |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | backend | Login with Google. Off while empty |
 | `PORT` | both | The port to listen on. Default 8080 |
 | `BACKEND_URL` | frontend | Where to forward API requests |
 | `HOOKLINE_ENABLED`, `HOOKLINE_URL`, `HOOKLINE_API_KEY` | backend | Webhook events. Off by default |

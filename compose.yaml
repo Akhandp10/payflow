@@ -24,7 +24,9 @@ services:
       DB_NAME: ${DB_NAME:-payflow}
       DB_USER: ${DB_USER:-payflow}
       DB_PASSWORD: ${DB_PASSWORD}
-      JWT_SECRET: ${JWT_SECRET:-}
+      APP_URL: ${APP_URL:-http://localhost:8081}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       HOOKLINE_ENABLED: ${HOOKLINE_ENABLED:-false}
       HOOKLINE_URL: ${HOOKLINE_URL:-}
       HOOKLINE_API_KEY: ${HOOKLINE_API_KEY:-}

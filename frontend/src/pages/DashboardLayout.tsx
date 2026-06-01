@@ -24,12 +24,14 @@ export const useDashboard = () => useOutletContext<DashboardContext>();
 
 /** Everything behind the login. When the login ends, for example after a 401, this leads to the login page. */
 export function RequireLogin() {
-  const { status, expired } = useSession();
+  const { status, ended } = useSession();
   const { pathname } = useLocation();
   if (status === 'LOGGED_IN') return <DashboardLayout />;
   if (status === 'ONBOARDING') return <Navigate to="/welcome" replace />;
+  // After a logout the next person starts fresh. Otherwise the login returns to the same page.
+  if (ended === 'by user') return <Navigate to="/login" replace />;
   const params = new URLSearchParams({ next: pathname });
-  if (expired) params.set('error', 'session_expired');
+  if (ended === 'expired') params.set('error', 'session_expired');
   return <Navigate to={`/login?${params}`} replace />;
 }
 

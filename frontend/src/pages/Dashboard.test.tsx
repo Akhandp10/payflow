@@ -100,14 +100,16 @@ describe('when logged in', () => {
   });
 
   it('logs out on the server, and says so if that did not work', async () => {
-    const server = fakeServer({ ...LAYOUT, 'GET /dashboard/orders': NOTHING, 'POST /auth/logout': 'network error' });
-    open('/orders');
+    const server = fakeServer({ ...LAYOUT, 'GET /dashboard/refunds': NOTHING, 'POST /auth/logout': 'network error' });
+    open('/refunds');
     await click('Log out');
     expect(await screen.findByRole('alert')).toHaveTextContent('You are still logged in');
     server.routes['POST /auth/logout'] = { status: 204 };
     await click('Log out');
     expect(await screen.findByRole('heading', { name: 'Log in' })).toBeVisible();
     expect(screen.queryByRole('alert')).toBeNull();
+    const google = screen.getByRole('link', { name: 'Continue with Google' });
+    expect(google).toHaveAttribute('href', expect.stringContaining('next=%2Forders')); // not back to refunds
   });
 
   it.each([

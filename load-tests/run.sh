@@ -5,9 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 DB_PASSWORD=$(openssl rand -hex 16)
-JWT_SECRET=$(openssl rand -hex 32)
 UID_GID="$(id -u):$(id -g)"
-export DB_PASSWORD JWT_SECRET UID_GID
+export DB_PASSWORD UID_GID
 compose() { docker compose -p payflow-load -f compose.yaml -f load-tests/compose.yaml "$@"; }
 cleanup() { compose --profile app --profile k6 down -v >/dev/null 2>&1 || true; }
 trap cleanup EXIT

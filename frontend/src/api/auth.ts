@@ -31,7 +31,7 @@ export async function cancelOnboarding(): Promise<void> {
 
 export async function logOut(): Promise<void> {
   await api('/auth/logout', { method: 'POST' });
-  session.set({ status: 'LOGGED_OUT' });
+  session.set({ status: 'LOGGED_OUT', ended: 'by user' });
 }
 
 /** Pages a login may lead to. The server checks its own copy of this list for Google logins. */

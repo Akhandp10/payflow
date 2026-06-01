@@ -25,8 +25,13 @@ services:
         fromDatabase: { name: payflow-db, property: user }
       - key: DB_PASSWORD
         fromDatabase: { name: payflow-db, property: password }
-      - key: JWT_SECRET
-        generateValue: true
+      # Render asks for these three when you create the Blueprint. Google login is optional.
+      - key: APP_URL
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
       - key: HOOKLINE_ENABLED
         value: "false"
 

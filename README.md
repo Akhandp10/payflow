@@ -29,29 +29,22 @@ You need Docker.
 
 ```bash
 git clone https://github.com/Akhandp10/payflow.git && cd payflow
-printf 'DB_PASSWORD=%s\nJWT_SECRET=%s\n' "$(openssl rand -hex 16)" "$(openssl rand -hex 32)" > .env
+echo "DB_PASSWORD=$(openssl rand -hex 16)" > .env
 docker compose --profile app up --build
 ```
 
 Open http://localhost:8081, create an account and create an order. Its checkout link opens the customer's page.
 
-The API docs are at http://localhost:8080/swagger-ui.html. `.env.example` lists all settings.
+The API docs are at http://localhost:8080/swagger-ui.html. `.env.example` lists all settings. To add login with Google, follow [docs/google-login.md](docs/google-login.md).
 
 ## Use the API
 
-These commands need [`jq`](https://jqlang.org).
+Create an API key in the dashboard under **API keys**. The commands need [`jq`](https://jqlang.org).
 
 ```bash
 API=http://localhost:8080
 JSON='Content-Type: application/json'
-
-# Create a merchant, log in and create an API key. The full key is shown only once.
-curl -s $API/auth/register -H "$JSON" \
-  -d '{"businessName":"My Shop","email":"me@example.com","password":"a-long-password"}'
-TOKEN=$(curl -s $API/auth/login -H "$JSON" \
-  -d '{"email":"me@example.com","password":"a-long-password"}' | jq -r .accessToken)
-KEY=$(curl -s $API/dashboard/api-keys -H "Authorization: Bearer $TOKEN" -H "$JSON" \
-  -d '{"name":"server"}' | jq -r .key)
+KEY=pf_test_...   # your API key
 
 # Create an order of 10000 paise = 100 rupees. Repeat the command: you get the same order.
 ORDER=$(curl -s $API/api/v1/orders -H "X-Api-Key: $KEY" -H 'Idempotency-Key: order-1' -H "$JSON" \
@@ -64,10 +57,9 @@ PAYMENT=$(curl -s $API/checkout/$(echo "$ORDER" | jq -r .checkoutToken)/payments
 # Refund part of it
 curl -s $API/api/v1/payments/$(echo "$PAYMENT" | jq -r .id)/refunds -H "X-Api-Key: $KEY" \
   -H 'Idempotency-Key: refund-1' -H "$JSON" -d '{"amount":4000}'
-
-# 10000 minus the 2% fee, minus the refund = 5800
-curl -s $API/dashboard/balance -H "Authorization: Bearer $TOKEN"
 ```
+
+The dashboard now shows a balance of ₹58.00: the payment of ₹100, minus the 2% fee, minus the refund.
 
 ## Architecture
 
@@ -75,7 +67,8 @@ curl -s $API/dashboard/balance -H "Authorization: Bearer $TOKEN"
 flowchart LR
     Merchant["Merchant's browser"] --> Web
     Customer["Customer's browser"] --> Web
-    Web["Nginx<br/>React app"] -- "login token or<br/>order token" --> App
+    Web["Nginx<br/>React app"] -- "login cookie or<br/>order token" --> App
+    Google["Google"] <-. "login, optional" .-> App
     Server["Merchant's server"] -- "API key" --> App
 
     subgraph App["PayFlow backend (one Spring Boot app)"]
@@ -140,6 +133,10 @@ sequenceDiagram
 
 **Another merchant's record is a 404.** The merchant ID always comes from the login or API key, never from the request.
 
+**Logins are sessions in PostgreSQL.** The browser gets only a random ID in an `HttpOnly` cookie, which scripts cannot read. Logging out deletes the session, so a copied cookie stops working. A JWT would avoid the database lookup, but could not be ended early.
+
+**Google users are recognised by Google's permanent ID, never by email.** If a Google email already has a password account, PayFlow does not link them by itself, because whoever created that account may not own the address. The merchant logs in with the password first and links Google in Settings. The last remaining way to log in cannot be removed.
+
 ## Background jobs
 
 | Job | Runs every | What it does |
@@ -164,7 +161,7 @@ UPDATE outbox_events SET status = 'PENDING', attempts = 0, available_at = now() 
 
 ## Tests
 
-172 backend tests, most of them against a real PostgreSQL, and 60 frontend tests. The most important ones:
+213 backend tests, most of them against a real PostgreSQL, and 79 frontend tests. The most important ones:
 
 - 100 simultaneous requests with the same key create one payment and one bank call
 - 50 simultaneous payments with different keys pay an order once
@@ -173,6 +170,7 @@ UPDATE outbox_events SET status = 'PENDING', attempts = 0, available_at = now() 
 - An event is still sent after a crash between saving and publishing
 - A payment that timed out gets the bank's real result
 - Every endpoint needs a login unless it is on a short list of public ones
+- The complete Google login runs against a fake Google that signs real tokens, including forged ones that must fail
 
 For the concurrency tests, I removed the locks in a copy of the project to make sure the tests then fail.
 
@@ -205,6 +203,9 @@ Run them yourself with `load-tests/run.sh`. It needs only Docker and takes about
 ## Security
 
 - API keys and passwords are stored only as hashes. API keys can be revoked.
+- Login with Google uses Spring Security's authorization code flow with PKCE. Google's tokens are not stored.
+- Dashboard changes need a CSRF token. Sessions end after 2 hours without activity and after 24 hours in any case.
+- After a login, only a fixed list of pages can be opened, so a link cannot redirect to another site.
 - Failed logins are limited per email, and logins and sign-ups per network address.
 - Request bodies over 64 KB are refused.
 - Nginx sends a Content Security Policy that allows only the app's own scripts.
@@ -212,10 +213,8 @@ Run them yourself with `load-tests/run.sh`. It needs only Docker and takes about
 
 ## Trade-offs and known limits
 
-- **The login token is in `sessionStorage`.** Injected JavaScript could read it. An `HttpOnly` cookie would be safer against that, but would need CSRF protection.
-- **A login token cannot be revoked.** Logging out deletes it in the browser, but it stays valid for up to 60 minutes.
 - **Login limits are kept in memory.** Several servers would count separately. Someone could also lock another person's email out for 15 minutes by entering wrong passwords.
-- **Emails are not verified**, and sign-up reveals whether an email is already registered.
+- **Emails of password accounts are not verified**, and sign-up reveals whether an email is already registered.
 - **The app's database user owns the tables**, so it could disable the ledger triggers. A real system would use a separate user for migrations.
 - **Old events and idempotency keys are never deleted.** A real system would clean them up.
 - **No automated test runs the pages against the real backend.** The frontend tests use a fake server, and I checked the full flow in a browser by hand.

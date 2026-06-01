@@ -54,7 +54,7 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
     return (text ? JSON.parse(text) : undefined) as T;
   }
   if (response.status === 401 && path.startsWith('/dashboard/')) {
-    session.set({ status: 'LOGGED_OUT', expired: true }); // RequireLogin then shows the login page
+    session.set({ status: 'LOGGED_OUT', ended: 'expired' }); // RequireLogin then shows the login page
   }
   throw toError(response.status, text);
 }

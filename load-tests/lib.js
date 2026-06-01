@@ -11,11 +11,15 @@ function must(response, status) {
 /** Creates a merchant with an API key. */
 export function newMerchant() {
   const login = { email: `load-${Date.now()}@example.com`, password: 'load-test-password' };
-  const send = (path, body, headers = {}) =>
-    http.post(API + path, JSON.stringify(body), { headers: { ...JSON_BODY, ...headers } });
+  // k6 keeps the cookies. Like the web page, we copy the CSRF cookie into a header.
+  const send = (path, body) => {
+    http.get(`${API}/auth/session`);
+    const csrf = http.cookieJar().cookiesForURL(API)['XSRF-TOKEN'][0];
+    return http.post(API + path, JSON.stringify(body), { headers: { ...JSON_BODY, 'X-XSRF-TOKEN': csrf } });
+  };
   must(send('/auth/register', { businessName: 'Load Test', ...login }), 201);
-  const token = must(send('/auth/login', login), 200).accessToken;
-  return must(send('/dashboard/api-keys', { name: 'k6' }, { Authorization: `Bearer ${token}` }), 201).key;
+  must(send('/auth/login', login), 200);
+  return must(send('/dashboard/api-keys', { name: 'k6' }), 201).key;
 }
 
 export function createOrder(apiKey, idempotencyKey) {

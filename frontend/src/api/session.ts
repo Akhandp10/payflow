@@ -9,8 +9,8 @@ export interface Session {
   googleEnabled: boolean;
   /** Only while a new Google user still has to choose a business name. */
   googleEmail: string | null;
-  /** True if the login ended by itself, so the login page can explain why it appeared. */
-  expired?: boolean;
+  /** Why a login ended: by itself, or because the user chose to log out. */
+  ended?: 'expired' | 'by user';
 }
 
 const UNKNOWN: Session = { status: 'UNKNOWN', googleEnabled: false, googleEmail: null };
@@ -20,7 +20,7 @@ const listeners = new Set<() => void>();
 export const session = {
   get: () => current,
   set(changes: Partial<Session>) {
-    current = { ...current, expired: false, ...changes };
+    current = { ...current, ended: undefined, ...changes };
     listeners.forEach((notify) => notify());
   },
   reset: () => session.set(UNKNOWN),
