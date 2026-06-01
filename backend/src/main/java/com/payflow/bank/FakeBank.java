@@ -1,6 +1,7 @@
 package com.payflow.bank;
 
 import java.sql.Types;
+import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
@@ -17,11 +18,17 @@ class FakeBank implements Bank {
 
     private final JdbcClient jdbc;
     private final Result timeoutResult;
+    private final Duration latency;
 
-    /** @param timeoutResult what really happened to a charge that timed out */
-    FakeBank(JdbcClient jdbc, @Value("${payflow.bank.timeout-result}") Result timeoutResult) {
+    /**
+     * @param timeoutResult what really happened to a charge that timed out
+     * @param latency       how long the bank takes to answer
+     */
+    FakeBank(JdbcClient jdbc, @Value("${payflow.bank.timeout-result}") Result timeoutResult,
+            @Value("${payflow.bank.latency}") Duration latency) {
         this.jdbc = jdbc;
         this.timeoutResult = timeoutResult;
+        this.latency = latency;
     }
 
     @Override
@@ -57,6 +64,7 @@ class FakeBank implements Bank {
 
     private Result record(UUID reference, String type, long amount, Result result) {
         requireNoTransaction();
+        waitLikeARealBank();
         Operation first = insertOrFind(reference, type, amount, result);
         if (first.type().equals("CANCEL")) {
             return first.result(); // the request arrived after it was cancelled
@@ -65,6 +73,15 @@ class FakeBank implements Bank {
             throw new IllegalArgumentException("Reference was already used for a different operation: " + reference);
         }
         return first.result();
+    }
+
+    private void waitLikeARealBank() {
+        try {
+            Thread.sleep(latency);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while waiting for the bank", e);
+        }
     }
 
     /** The primary key decides which operation came first, even if two arrive together. */

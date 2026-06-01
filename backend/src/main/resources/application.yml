@@ -65,3 +65,4 @@ payflow:
   bank:
     # What really happened to a charge that timed out: APPROVED or DECLINED
     timeout-result: APPROVED
+    latency: 0ms # the load tests raise this, because real banks are slow

@@ -1,0 +1,16 @@
+{
+  "users": 50,
+  "seconds": 20,
+  "paymentsPerSecond": 1564,
+  "order": {
+    "p50": 10.8,
+    "p95": 30.4,
+    "p99": 44.6
+  },
+  "pay": {
+    "p50": 16.5,
+    "p95": 40.9,
+    "p99": 58.4
+  },
+  "failedPercent": 0
+}

@@ -1,0 +1,16 @@
+# Used by run.sh together with ../compose.yaml
+services:
+  backend:
+    environment:
+      PAYFLOW_BANK_LATENCY: ${BANK_LATENCY:-0ms}
+  k6:
+    image: grafana/k6:2.4.0
+    profiles: ["k6"]
+    user: "${UID_GID:-1000:1000}"
+    environment:
+      API: http://backend:8080
+      RESULT: ${RESULT:-result}
+      VUS: ${VUS:-50}
+    volumes:
+      - ./load-tests:/scripts:ro
+      - ./load-tests/results:/results
