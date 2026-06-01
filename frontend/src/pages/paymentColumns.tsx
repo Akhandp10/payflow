@@ -1,34 +1,36 @@
 import { Link } from 'react-router';
 import type { Payment } from '@/api/types';
-import { Money, ShortId, StatusBadge, When } from '@/components/basics';
+import { LINK, Money, Receipt, ShortId, shownStatus, StatusBadge, When } from '@/components/basics';
 import type { Columns } from '@/components/DataTable';
 
-export const PAYMENT_COLUMNS: Columns<Payment> = [
-  {
-    id: 'payment',
-    header: 'Payment',
-    cell: ({ row: { original: p } }) => (
-      <Link to={`/payments/${p.id}`} className="rounded-sm text-primary underline-offset-4 hover:underline">
-        <ShortId id={p.id} />
-      </Link>
-    ),
-  },
-  { id: 'receipt', header: 'Receipt', cell: ({ row }) => <span className="break-words">{row.original.receipt ?? '–'}</span> },
-  { id: 'status', header: 'Status', cell: ({ row }) => <StatusBadge status={row.original.status} /> },
-  { id: 'created', header: 'Created', cell: ({ row }) => <When time={row.original.createdAt} /> },
+export function PaymentLink({ id }: { id: string }) {
+  return (
+    <Link to={`/payments/${id}`} className={LINK}>
+      <ShortId id={id} prefix="pay_" />
+    </Link>
+  );
+}
+
+const PAYMENT: Columns<Payment>[number] = {
+  id: 'payment',
+  header: 'Payment',
+  cell: ({ row }) => <PaymentLink id={row.original.id} />,
+};
+const RECEIPT: Columns<Payment>[number] = {
+  id: 'receipt',
+  header: 'Receipt',
+  cell: ({ row }) => <Receipt receipt={row.original.receipt} />,
+};
+const REST: Columns<Payment> = [
   {
     id: 'amount',
     header: 'Amount',
     meta: { alignRight: true },
-    cell: ({ row: { original: p } }) => (
-      <>
-        <Money paise={p.amount} className="font-medium" />
-        {p.refunded > 0 && (
-          <p className="text-xs text-muted-foreground">
-            <Money paise={p.refunded} /> refunded
-          </p>
-        )}
-      </>
-    ),
+    cell: ({ row }) => <Money paise={row.original.amount} className="font-semibold" />,
   },
+  { id: 'status', header: 'Status', cell: ({ row }) => <StatusBadge status={shownStatus(row.original)} /> },
+  { id: 'time', header: 'Time', cell: ({ row }) => <When time={row.original.createdAt} /> },
 ];
+
+export const PAYMENT_COLUMNS: Columns<Payment> = [PAYMENT, ...REST];
+export const PAYMENT_COLUMNS_WITH_RECEIPT: Columns<Payment> = [PAYMENT, RECEIPT, ...REST];
