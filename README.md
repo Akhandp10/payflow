@@ -8,7 +8,7 @@ The project is about the hard part of payments: staying correct when requests re
 
 | Merchant dashboard | Customer checkout |
 |---|---|
-| ![Dashboard with a balance and a list of payments](docs/images/dashboard.png) | ![Checkout page with three test outcomes](docs/images/checkout.png) |
+| ![Dashboard with key figures, a chart of the last 7 days and recent payments](docs/images/dashboard.png) | ![Checkout page with three test outcomes](docs/images/checkout.png) |
 
 **Built with** Java 21, Spring Boot 4, PostgreSQL 17, React 19, TypeScript, Tailwind and shadcn/ui. Tested with JUnit, Testcontainers, Vitest, Playwright and k6.
 
@@ -22,6 +22,16 @@ The project is about the hard part of payments: staying correct when requests re
 | Many refunds at once | They queue on the payment, so together they never exceed it |
 | The server crashes after a payment | The webhook event was saved in the same transaction, so it is still sent |
 | A bug tries to record money that does not add up | PostgreSQL refuses to commit a ledger transaction whose debits and credits differ |
+
+## The dashboard
+
+- **Overview:** payment volume, success rate, refunds and balance, a chart of the last 7 or 30 days, and a list of what needs attention, such as unfinished payments and webhooks that are being retried
+- **Orders:** search and filters. Each order has a page with its timeline, the fee and refunds, and its ledger entries with matching totals
+- **Payments, refunds and ledger:** filters, partial and full refunds, and CSV export of payments
+- **Developers:** API keys and webhook events
+- Light and dark mode, and a layout that works from 360px wide
+
+An order shows as refunded or partially refunded, but its stored status stays `PAID`. The label is worked out from the successful refunds, so the two can never disagree.
 
 ## Run it
 
@@ -153,7 +163,7 @@ sequenceDiagram
 | Order expiry | 1 minute | Expires unpaid orders after 30 minutes, unless a payment is in progress |
 | Outbox | 2 seconds | Sends events to Hookline, if it is enabled |
 
-Try it: choose "Let the bank time out" at checkout. The page updates by itself in about 90 seconds.
+Try it: choose **Timeout** at checkout and pay. The page updates by itself in about 90 seconds.
 
 ## Webhook events
 
@@ -179,7 +189,7 @@ UPDATE outbox_events SET status = 'PENDING', attempts = 0, available_at = now() 
 - A payment that timed out gets the bank's real result
 - Every endpoint needs a login unless it is on a short list of public ones
 - The complete Google login runs against a fake Google that signs real tokens, including forged ones that must fail
-- In a real browser: login with a fake Google, checkout, refund, CSV export, and automatic accessibility checks (WCAG A and AA) of every page in light and dark mode
+- In a real browser: login with a fake Google, checkout, refunds, order details, a webhook that is retried, CSV export, and automatic accessibility checks (WCAG A and AA) of every page in light and dark mode
 
 For the concurrency tests, I removed the locks in a copy of the project to make sure the tests then fail.
 
