@@ -2,7 +2,7 @@
 
 A simulated payment gateway: orders, payments, refunds and a double-entry ledger. **No real money and no real payment details.**
 
-**Status:** Phase 2 of 5. Merchants can create orders, customers can pay them through a fake bank, and merchants can refund them. Webhook events and automatic handling of timed-out payments come next.
+**Status:** Phase 3 of 5. Orders, payments, refunds, the ledger, webhook events and the background jobs work. The checkout page and merchant dashboard come next.
 
 ## Run it
 
@@ -47,6 +47,30 @@ curl -s $API/api/v1/payments/$PAYMENT_ID/refunds -H "X-Api-Key: $KEY" -H 'Idempo
 
 # 9800 after the 2% fee, minus the 4000 refund = 5800
 curl -s $API/dashboard/balance -H "Authorization: Bearer $TOKEN"
+```
+
+## Background jobs
+
+| Job | Runs every | What it does |
+|---|---|---|
+| Reconciliation | 30 seconds | Asks the bank for the real result of payments and refunds that timed out |
+| Order expiry | 1 minute | Expires unpaid orders after 30 minutes, unless a payment is still in progress |
+| Outbox | 2 seconds | Sends saved events to Hookline (off by default) |
+
+Try it: pay an order with `{"outcome":"TIMEOUT"}`. It stays `PROCESSING`, and within about 90 seconds it becomes `SUCCEEDED`.
+
+## Webhook events
+
+`payment.succeeded`, `payment.failed` and `refund.succeeded` are saved in the same database transaction as the change itself, then sent to [Hookline](https://github.com/Akhandp10/hookline), which delivers them to merchants.
+
+- **Off by default.** Events wait in the database until you set `HOOKLINE_ENABLED=true`, `HOOKLINE_URL` (including `/api/v1`) and `HOOKLINE_API_KEY`.
+- The merchant ID is sent as Hookline's `tenantId`. Hookline must support `tenantId`: an older version ignores it and would send every merchant's events to all endpoints.
+- A merchant's endpoint must be created in Hookline with the same `tenantId`. PayFlow does not manage endpoints.
+- An event can be sent more than once, always with the same `Idempotency-Key`, and events can arrive out of order.
+- After 20 failed attempts an event is marked `FAILED`. To send it again:
+
+```sql
+UPDATE outbox_events SET status = 'PENDING', attempts = 0, available_at = now() WHERE status = 'FAILED';
 ```
 
 ## Test it
