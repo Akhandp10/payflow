@@ -23,6 +23,9 @@ services:
       DB_USER: ${DB_USER:-payflow}
       DB_PASSWORD: ${DB_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:-}
+      HOOKLINE_ENABLED: ${HOOKLINE_ENABLED:-false}
+      HOOKLINE_URL: ${HOOKLINE_URL:-}
+      HOOKLINE_API_KEY: ${HOOKLINE_API_KEY:-}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:

@@ -21,6 +21,9 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  task:
+    scheduling:
+      pool.size: 4 # one thread per background job, so a slow job never delays another
 
 management:
   endpoints.web.exposure.include: health
@@ -33,6 +36,17 @@ payflow:
     expires-after: 30m
   payment:
     fee-basis-points: 200 # 2%
+  jobs:
+    enabled: true
+  outbox:
+    poll-interval: 2s
+  hookline:
+    # While this is false, events are saved and wait in the outbox
+    enabled: ${HOOKLINE_ENABLED:false}
+    url: ${HOOKLINE_URL:}
+    api-key: ${HOOKLINE_API_KEY:}
+    connect-timeout: 2s
+    read-timeout: 5s
   bank:
     # What really happened to a charge that timed out: APPROVED or DECLINED
     timeout-result: APPROVED

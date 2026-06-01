@@ -30,7 +30,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * container and one Spring context, so tests create their own merchants instead of
  * expecting an empty database.
  */
-@SpringBootTest(properties = "payflow.jwt.secret=test-only-secret-that-is-long-enough-123")
+@SpringBootTest(properties = {
+        "payflow.jwt.secret=test-only-secret-that-is-long-enough-123",
+        "payflow.jobs.enabled=false"})
 @AutoConfigureMockMvc
 public abstract class IntegrationTest {
 
