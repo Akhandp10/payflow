@@ -24,6 +24,8 @@ interface PaymentRepository extends Repository<Payment, UUID> {
     /** For internal steps only. */
     Optional<Payment> findById(UUID id);
 
+    Optional<Payment> findFirstByOrderIdOrderByCreatedAtDesc(UUID orderId);
+
     boolean existsByOrderIdAndStatusIn(UUID orderId, Collection<PaymentStatus> statuses);
 
     /** For the reconciliation job: the next batch after the given ID. */

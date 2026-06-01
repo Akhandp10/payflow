@@ -5,6 +5,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -16,6 +18,8 @@ interface RefundRepository extends Repository<Refund, UUID> {
 
     /** For internal steps only. */
     Optional<Refund> findById(UUID id);
+
+    Slice<Refund> findByMerchantIdOrderByCreatedAtDescId(UUID merchantId, Pageable page);
 
     /** For the reconciliation job: the next batch after the given ID. */
     List<Refund> findTop100ByStatusAndCreatedAtBeforeAndIdGreaterThanOrderById(

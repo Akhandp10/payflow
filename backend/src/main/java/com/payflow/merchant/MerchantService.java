@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-class MerchantService {
+public class MerchantService {
 
     private static final int BCRYPT_MAX_BYTES = 72;
 
@@ -52,6 +52,25 @@ class MerchantService {
             throw ApiException.conflict("Email is already registered");
         }
         ledger.openMerchantAccount(merchant.getId());
+        return viewOf(merchant);
+    }
+
+    @Transactional(readOnly = true)
+    View get(UUID merchantId) {
+        return viewOf(find(merchantId));
+    }
+
+    /** The name customers see on the checkout page. */
+    @Transactional(readOnly = true)
+    public String businessName(UUID merchantId) {
+        return find(merchantId).getBusinessName();
+    }
+
+    private Merchant find(UUID merchantId) {
+        return merchants.findById(merchantId).orElseThrow(() -> ApiException.notFound("Merchant not found"));
+    }
+
+    private static View viewOf(Merchant merchant) {
         return new View(merchant.getId(), merchant.getBusinessName(), merchant.getEmail());
     }
 

@@ -9,12 +9,17 @@ import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
 
 @Service
 public class RefundService {
 
     private static final Logger log = LoggerFactory.getLogger(RefundService.class);
+
+    record RefundPage(List<RefundView> items, boolean hasNext) {
+    }
 
     private final RefundRepository refunds;
     private final RefundTransactions transactions;
@@ -62,6 +67,11 @@ public class RefundService {
         return refunds.findByPaymentIdAndMerchantIdOrderByCreatedAtDesc(paymentId, merchantId).stream()
                 .map(RefundView::of)
                 .toList();
+    }
+
+    RefundPage listAll(UUID merchantId, int page, int size) {
+        Slice<Refund> slice = refunds.findByMerchantIdOrderByCreatedAtDescId(merchantId, PageRequest.of(page, size));
+        return new RefundPage(slice.map(RefundView::of).getContent(), slice.hasNext());
     }
 
     private SavedResponse unfinished(UUID refundId) {

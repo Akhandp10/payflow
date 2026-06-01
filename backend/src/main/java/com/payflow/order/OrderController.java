@@ -38,7 +38,7 @@ class OrderController {
         this.idempotency = idempotency;
     }
 
-    @PostMapping("/api/v1/orders")
+    @PostMapping({"/api/v1/orders", "/dashboard/orders"})
     @ApiResponse(responseCode = "201", content = @Content(schema = @Schema(implementation = OrderView.class)))
     ResponseEntity<String> create(
             @MerchantId UUID merchantId,

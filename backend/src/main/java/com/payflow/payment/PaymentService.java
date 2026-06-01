@@ -8,6 +8,7 @@ import com.payflow.idempotency.SavedResponse;
 import com.payflow.order.CheckoutOrder;
 import com.payflow.order.OrderService;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -69,6 +70,12 @@ public class PaymentService {
 
     private SavedResponse unfinished(UUID paymentId) {
         return idempotency.unfinished(CheckoutPayment.of(payments.findById(paymentId).orElseThrow()));
+    }
+
+    /** The customer's most recent attempt, so a reloaded checkout page knows where it was. */
+    @Transactional(readOnly = true)
+    Optional<CheckoutPayment> latestFor(UUID orderId) {
+        return payments.findFirstByOrderIdOrderByCreatedAtDesc(orderId).map(CheckoutPayment::of);
     }
 
     @Transactional(readOnly = true)

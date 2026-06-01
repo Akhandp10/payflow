@@ -8,5 +8,7 @@ interface MerchantRepository extends Repository<Merchant, UUID> {
 
     Merchant saveAndFlush(Merchant merchant);
 
+    Optional<Merchant> findById(UUID id);
+
     Optional<Merchant> findByEmail(String email);
 }

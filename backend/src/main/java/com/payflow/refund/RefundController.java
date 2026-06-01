@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
@@ -15,11 +16,10 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
-import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping({"/api/v1/payments/{paymentId}/refunds", "/dashboard/payments/{paymentId}/refunds"})
 class RefundController {
 
     /** Amount in paise. It may be less than the payment (partial refund). */
@@ -32,7 +32,7 @@ class RefundController {
         this.refunds = refunds;
     }
 
-    @PostMapping
+    @PostMapping({"/api/v1/payments/{paymentId}/refunds", "/dashboard/payments/{paymentId}/refunds"})
     @ApiResponse(responseCode = "201", description = "The refund succeeded or failed",
             content = @Content(schema = @Schema(implementation = RefundView.class)))
     @ApiResponse(responseCode = "202", description = "The bank's answer is not known yet",
@@ -45,8 +45,16 @@ class RefundController {
         return refunds.refund(merchantId, paymentId, idempotencyKey, request.amount()).toResponseEntity();
     }
 
-    @GetMapping
+    @GetMapping({"/api/v1/payments/{paymentId}/refunds", "/dashboard/payments/{paymentId}/refunds"})
     List<RefundView> list(@MerchantId UUID merchantId, @PathVariable UUID paymentId) {
         return refunds.list(merchantId, paymentId);
+    }
+
+    @GetMapping("/dashboard/refunds")
+    RefundService.RefundPage listAll(
+            @MerchantId UUID merchantId,
+            @RequestParam(defaultValue = "0") @Min(0) @Max(10_000) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        return refunds.listAll(merchantId, page, size);
     }
 }

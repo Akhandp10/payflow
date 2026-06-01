@@ -237,4 +237,21 @@ class RefundApiTest extends IntegrationTest {
         assertThat(balance(m)).isEqualTo(9_800);
         assertThat(refund(m, payment, "r2", "10000").getContentAsString()).contains("SUCCEEDED");
     }
+
+    @Test
+    void dashboardListsOnlyTheMerchantsOwnRefunds() throws Exception {
+        TestMerchant a = newMerchant();
+        TestMerchant b = newMerchant();
+        String payment = paidPayment(a);
+        refund(a, payment, "r1", "100");
+        refund(a, payment, "r2", "200");
+
+        mvc.perform(get("/dashboard/refunds?size=1").header("Authorization", a.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].amount").value(200))
+                .andExpect(jsonPath("$.hasNext").value(true));
+        mvc.perform(get("/dashboard/refunds").header("Authorization", b.bearer()))
+                .andExpect(jsonPath("$.items.length()").value(0));
+        mvc.perform(get("/dashboard/refunds").header("X-Api-Key", a.apiKey())).andExpect(status().isUnauthorized());
+    }
 }

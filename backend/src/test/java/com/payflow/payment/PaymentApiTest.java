@@ -290,4 +290,18 @@ class PaymentApiTest extends IntegrationTest {
         mvc.perform(get("/dashboard/payments").header("Authorization", a.bearer()))
                 .andExpect(jsonPath("$.items[0].id").value(id.toString()));
     }
+
+    @Test
+    void checkoutShowsTheBusinessNameAndTheLatestAttempt() throws Exception {
+        TestOrder order = newOrder(newMerchant(), 10_000);
+        String url = "/checkout/" + order.token();
+        mvc.perform(get(url)).andExpect(jsonPath("$.businessName").value("Test Shop"))
+                .andExpect(jsonPath("$.payment").isEmpty());
+
+        pay(order, "k1", "DECLINE");
+        mvc.perform(get(url)).andExpect(jsonPath("$.payment.status").value("FAILED"));
+        pay(order, "k2", "TIMEOUT");
+        mvc.perform(get(url)).andExpect(jsonPath("$.payment.status").value("PROCESSING"))
+                .andExpect(jsonPath("$.payment.fee").doesNotExist());
+    }
 }

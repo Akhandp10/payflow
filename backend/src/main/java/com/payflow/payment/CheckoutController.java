@@ -1,6 +1,7 @@
 package com.payflow.payment;
 
 import com.payflow.bank.Bank;
+import com.payflow.merchant.MerchantService;
 import com.payflow.order.CheckoutOrder;
 import com.payflow.order.OrderService;
 import com.payflow.order.OrderStatus;
@@ -28,21 +29,26 @@ class CheckoutController {
     record PayRequest(@NotNull Bank.TestOutcome outcome) {
     }
 
-    record CheckoutView(long amount, String currency, OrderStatus status, Instant expiresAt) {
+    /** @param payment the latest attempt, or null if nobody has tried to pay yet */
+    record CheckoutView(String businessName, long amount, String currency, OrderStatus status, Instant expiresAt,
+            CheckoutPayment payment) {
     }
 
     private final OrderService orders;
     private final PaymentService payments;
+    private final MerchantService merchants;
 
-    CheckoutController(OrderService orders, PaymentService payments) {
+    CheckoutController(OrderService orders, PaymentService payments, MerchantService merchants) {
         this.orders = orders;
         this.payments = payments;
+        this.merchants = merchants;
     }
 
     @GetMapping
     CheckoutView view(@PathVariable String token) {
         CheckoutOrder order = orders.getByToken(token);
-        return new CheckoutView(order.amount(), order.currency(), order.status(), order.expiresAt());
+        return new CheckoutView(merchants.businessName(order.merchantId()), order.amount(), order.currency(),
+                order.status(), order.expiresAt(), payments.latestFor(order.id()).orElse(null));
     }
 
     @PostMapping("/payments")

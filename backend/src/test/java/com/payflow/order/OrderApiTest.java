@@ -169,4 +169,18 @@ class OrderApiTest extends IntegrationTest {
         assertThat(create(m, "k", BODY).getStatus()).isEqualTo(201);
         assertThat(countOrders(m)).isEqualTo(1);
     }
+
+    @Test
+    void dashboardCreatesOrdersWithTheSameIdempotencyRules() throws Exception {
+        TestMerchant m = newMerchant();
+        var request = post("/dashboard/orders").header("Authorization", m.bearer())
+                .contentType(MediaType.APPLICATION_JSON).content(BODY);
+        mvc.perform(request).andExpect(status().isBadRequest());
+
+        request.header("Idempotency-Key", "k");
+        String first = mvc.perform(request).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String repeat = mvc.perform(request).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        assertThat(repeat).isEqualTo(first);
+        assertThat(countOrders(m)).isEqualTo(1);
+    }
 }

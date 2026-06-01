@@ -56,4 +56,14 @@ class AuthTest extends IntegrationTest {
                         .header("Authorization", "Bearer " + parts[0] + "." + parts[1] + "." + badSignature))
                 .andExpect(status().isUnauthorized());
     }
+
+    @Test
+    void meReturnsTheLoggedInMerchantWithoutThePasswordHash() throws Exception {
+        TestMerchant m = newMerchant();
+        mvc.perform(get("/dashboard/me").header("Authorization", m.bearer())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(m.email()))
+                .andExpect(jsonPath("$.businessName").value("Test Shop"))
+                .andExpect(jsonPath("$.passwordHash").doesNotExist());
+        mvc.perform(get("/dashboard/me")).andExpect(status().isUnauthorized());
+    }
 }
