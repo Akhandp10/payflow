@@ -1,16 +1,22 @@
-import { ArrowDownLeft, Download } from 'lucide-react';
+import { CreditCard, Download } from 'lucide-react';
 import type { Payment } from '@/api/types';
 import { BusyButton, Notice, PageHeader } from '@/components/basics';
 import { PagedTable } from '@/components/DataTable';
 import { Filters } from '@/components/Filters';
 import { download } from '@/lib/download';
 import { timeZone } from '@/lib/time';
-import { useListFilters } from '@/lib/useListFilters';
+import { useListFilters, type StatusOption } from '@/lib/useListFilters';
 import { useSubmit } from '@/lib/useSubmit';
-import { PAYMENT_COLUMNS } from './paymentColumns';
+import { PAYMENT_COLUMNS_WITH_RECEIPT } from './paymentColumns';
+
+const STATUSES: StatusOption[] = [
+  { value: 'SUCCEEDED', name: 'Succeeded' },
+  { value: 'FAILED', name: 'Declined' },
+  { value: 'PROCESSING', name: 'Processing' },
+];
 
 export function PaymentsPage() {
-  const filters = useListFilters();
+  const filters = useListFilters(STATUSES);
   const csv = useSubmit();
   const exportCsv = () => {
     const query = new URLSearchParams(filters.query);
@@ -19,8 +25,8 @@ export function PaymentsPage() {
   };
   return (
     <>
-      <PageHeader title="Payments" description="Every attempt to pay one of your orders.">
-        <BusyButton variant="outline" busy={csv.busy} onClick={exportCsv}>
+      <PageHeader title="Payments">
+        <BusyButton variant="outline" size="lg" busy={csv.busy} onClick={exportCsv}>
           {!csv.busy && <Download aria-hidden="true" />}
           Export CSV
         </BusyButton>
@@ -30,13 +36,13 @@ export function PaymentsPage() {
           {csv.error.message}
         </Notice>
       )}
-      <Filters filters={filters} search="Search by receipt or ID" statuses={['SUCCEEDED', 'FAILED', 'PROCESSING']} />
       <PagedTable<Payment>
         label="Payments"
         path="/dashboard/payments"
         filters={filters}
-        columns={PAYMENT_COLUMNS}
-        empty={{ icon: ArrowDownLeft, title: 'No payments yet', text: 'They appear here when a customer pays an order.' }}
+        columns={PAYMENT_COLUMNS_WITH_RECEIPT}
+        toolbar={<Filters filters={filters} search="Search payment ID or receipt" />}
+        empty={{ icon: CreditCard, title: 'No payments yet', text: 'They appear here when a customer pays an order.' }}
       />
     </>
   );

@@ -1,7 +1,7 @@
 import { ArrowRight, BookText, Building2, RefreshCw, RotateCcw, type LucideIcon } from 'lucide-react';
 import { Link } from 'react-router';
 import { useSession } from '@/api/session';
-import { Logo, TestModeLabel } from '@/components/basics';
+import { LINK, Logo, TestModeLabel } from '@/components/basics';
 import { CodeBlock } from '@/components/CodeBlock';
 import { ThemeMenu } from '@/components/ThemeMenu';
 import { Button } from '@/components/ui/button';
@@ -56,7 +56,7 @@ export function LandingPage() {
       </header>
       <main>
         <section className="mx-auto max-w-6xl px-page pt-12 pb-14 sm:px-6 sm:pt-16">
-          <TestModeLabel />
+          <TestModeLabel long />
           <h1 className="mt-4 max-w-2xl text-display">Payments that stay correct when things go wrong</h1>
           <p className="mt-4 max-w-xl text-lg text-muted-foreground">
             PayFlow is a simulated payment gateway. Create orders, take test payments, make refunds, and follow every
@@ -79,7 +79,7 @@ export function LandingPage() {
                 key={theme}
                 src={`/images/overview-${theme}.png`}
                 width={1440}
-                height={900}
+                height={1010}
                 alt="The PayFlow dashboard with payment volume, success rate, refunds and balance, filled with demo data"
                 className={theme === 'light' ? 'w-full dark:hidden' : 'hidden w-full dark:block'}
               />
@@ -137,7 +137,7 @@ export function LandingPage() {
       <footer className="border-t">
         <p className="mx-auto max-w-6xl px-page py-6 text-sm text-muted-foreground sm:px-6">
           PayFlow is a portfolio project. It never moves real money and never asks for real payment details.{' '}
-          <a href="https://github.com/Akhandp10/payflow" className="text-primary underline underline-offset-4">
+          <a href="https://github.com/Akhandp10/payflow" className={LINK}>
             Source code on GitHub
           </a>
         </p>

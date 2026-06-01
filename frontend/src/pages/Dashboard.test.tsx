@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import type { ApiKey, Order, Overview, Payment, PaymentDetail, Refund } from '../api/types';
+import type { ApiKey, Attention, Order, OrderDetail, Overview, Payment, PaymentDetail, Refund } from '../api/types';
 import { fakeServer } from '../test/fakeServer';
 import { click, openApp as open } from '../test/openApp';
 
@@ -9,6 +9,10 @@ const TIME = '2026-06-01T10:00:00Z';
 const LAYOUT = {
   'GET /dashboard/me': { body: { id: 'm1', businessName: 'Chai Shop', email: 'chai@example.com' } },
   'GET /dashboard/balance': { body: { balance: 9_800, currency: 'INR' } },
+  'GET /dashboard/attention': { body: { processingPayments: 0, pendingRefunds: 0, retryingWebhooks: 0, nextAttemptAt: null, failedWebhooks: 0, ledgerBalanced: true } },
+};
+const QUIET: Attention = {
+  processingPayments: 0, pendingRefunds: 0, retryingWebhooks: 0, nextAttemptAt: null, failedWebhooks: 0, ledgerBalanced: true,
 };
 const NOTHING = { body: { items: [], total: 0, hasNext: false } };
 const some = <T,>(...items: T[]) => ({ body: { items, total: items.length, hasNext: false } });
@@ -56,6 +60,17 @@ describe('login', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Wrong email or password');
   });
 
+  it('can show the password', async () => {
+    fakeServer(loggedOut);
+    open('/login');
+    const password = await screen.findByLabelText('Password');
+    expect(password).toHaveAttribute('type', 'password');
+    await click('Show password');
+    expect(password).toHaveAttribute('type', 'text');
+    await click('Hide password');
+    expect(password).toHaveAttribute('type', 'password');
+  });
+
   it('explains that the backend is not ready', async () => {
     fakeServer({ ...loggedOut, 'POST /auth/login': { status: 502 } });
     open('/login');
@@ -84,7 +99,7 @@ describe('when logged in', () => {
   it('returns to the login page and explains it when the session has ended', async () => {
     fakeServer({ ...LAYOUT, 'GET /dashboard/orders': { status: 401, body: { detail: 'Missing or invalid credentials' } } });
     open('/orders');
-    expect(await screen.findByRole('heading', { name: 'Log in' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeVisible();
     expect(screen.getByRole('alert')).toHaveTextContent('your session ended');
   });
 
@@ -95,7 +110,7 @@ describe('when logged in', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('You are still logged in');
     server.routes['POST /auth/logout'] = { status: 204 };
     await click('Log out');
-    expect(await screen.findByRole('heading', { name: 'Log in' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeVisible();
     expect(screen.queryByRole('alert')).toBeNull();
     const google = screen.getByRole('link', { name: 'Continue with Google' });
     expect(google).toHaveAttribute('href', expect.stringContaining('next=%2Foverview')); // not back to refunds
@@ -117,7 +132,7 @@ describe('when logged in', () => {
     server.routes['GET /dashboard/balance'] = 'network error';
     await submitLogin();
     expect(await screen.findByRole('heading', { name: 'Overview' })).toBeVisible();
-    expect(screen.queryByText('Chai Shop')).toBeNull();
+    expect(screen.queryAllByText('Chai Shop')).toHaveLength(0);
     expect(screen.queryByText('₹98.00')).toBeNull();
   });
 
@@ -168,6 +183,7 @@ describe('overview', () => {
     open('/overview');
     expect((await screen.findAllByText('₹1,25,000.00'))[0]).toBeVisible();
     expect(screen.getByText('75.0%')).toBeVisible();
+    expect(screen.getByText('3 of 4 completed')).toBeVisible();
     await userEvent.click(await screen.findByText('Show as table'));
     expect(within(screen.getByRole('region', { name: 'Volume per day' })).getByText('₹1,25,000.00')).toBeVisible();
     const query = new URLSearchParams(server.sent('GET', '/dashboard/overview')[0]?.path.split('?')[1]);
@@ -181,8 +197,109 @@ describe('overview', () => {
       'GET /dashboard/overview': { body: overview }, 'GET /dashboard/payments': NOTHING,
     });
     open('/overview');
-    expect((await screen.findAllByText('-₹2.00')).length).toBeGreaterThan(0);
+    expect(await screen.findAllByText('−₹2.00')).toHaveLength(1); // the balance is shown only once
     expect(await screen.findByText(/fee is not returned/)).toBeVisible();
+  });
+});
+
+describe('needs attention', () => {
+  const at = (attention: Partial<Attention>) =>
+    fakeServer({
+      ...LAYOUT, 'GET /dashboard/attention': { body: { ...QUIET, ...attention } },
+      'GET /dashboard/overview': { status: 500 }, 'GET /dashboard/payments': NOTHING,
+    });
+
+  it('says so when there is nothing to do', async () => {
+    at({});
+    open('/overview');
+    expect(await screen.findByText(/Nothing right now/)).toBeVisible();
+    expect(screen.getByText('Ledger is balanced')).toBeVisible();
+  });
+
+  it('lists open payments and webhooks with the time of the next attempt', async () => {
+    at({ processingPayments: 2, retryingWebhooks: 1, nextAttemptAt: new Date(Date.now() + 40_400).toISOString() });
+    open('/overview');
+    expect(await screen.findByText('2 payments are processing')).toBeVisible();
+    expect(screen.getByText('1 webhook is retrying')).toBeVisible();
+    expect(screen.getByText(/Next attempt in (39|40) seconds/)).toBeVisible();
+    expect(screen.getByRole('link', { name: 'View payments' })).toHaveAttribute('href', '/payments?status=PROCESSING');
+  });
+
+  it('warns if the ledger does not balance', async () => {
+    at({ ledgerBalanced: false });
+    open('/overview');
+    expect(await screen.findByText('Ledger does not balance')).toBeVisible();
+  });
+});
+
+describe('orders', () => {
+  const orders = (...refunded: number[]) =>
+    some(...refunded.map((r, i) => ({ ...order, id: `${i}-order`, receipt: null, status: 'PAID' as const, refunded: r })));
+
+  it('shows refunds as a status, although the stored status is PAID', async () => {
+    fakeServer({ ...LAYOUT, 'GET /dashboard/orders': orders(0, 4_000, 10_050) });
+    open('/orders');
+    const table = await screen.findByRole('table', { name: 'Orders' });
+    const status = within(table).getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[3]);
+    expect(status[0]).toHaveTextContent('Paid');
+    expect(status[1]).toHaveTextContent('Partially refunded');
+    expect(status[2]).toHaveTextContent(/Status\s*Refunded|^Refunded/);
+    expect(within(table).getAllByText('No receipt')).toHaveLength(3);
+  });
+
+  it('asks the server for paid orders without refunds, and for refunded ones', async () => {
+    const server = fakeServer({ ...LAYOUT, 'GET /dashboard/orders': orders(0) });
+    const last = () => new URLSearchParams(server.sent('GET', '/dashboard/orders').at(-1)?.path.split('?')[1]);
+    open('/orders');
+    await click('Paid');
+    await waitFor(() => expect(last().get('refunded')).toBe('false'));
+    expect(last().get('status')).toBe('PAID');
+    await click('Refunded');
+    await waitFor(() => expect(last().get('refunded')).toBe('true'));
+    expect(last().get('status')).toBeNull();
+  });
+
+  const detail = (changes: Partial<OrderDetail>): { body: OrderDetail } => ({
+    body: {
+      order: { ...order, amount: 10_000, refunded: 0 },
+      payments: [],
+      timeline: [{ event: 'ORDER_CREATED', at: TIME, amount: 10_000, detail: null }],
+      ledger: [], refunds: [], webhooks: [], ...changes,
+    },
+  });
+  const DETAIL = `GET /dashboard/orders/${order.id}/detail`;
+
+  it('explains a refunded order down to the negative net amount', async () => {
+    fakeServer({
+      ...LAYOUT,
+      [DETAIL]: detail({
+        order: { ...order, amount: 10_000, status: 'PAID', refunded: 10_000 },
+        payments: [{ ...payment, refunded: 10_000 }],
+        timeline: [
+          { event: 'ORDER_CREATED', at: TIME, amount: 10_000, detail: null },
+          { event: 'REFUND_STARTED', at: TIME, amount: 10_000, detail: null },
+          { event: 'REFUND_SUCCEEDED', at: TIME, amount: 10_000, detail: null },
+        ],
+        refunds: [refundOf(10_000, 'SUCCEEDED')],
+      }),
+    });
+    open(`/orders/${order.id}`);
+    expect(await screen.findByRole('heading', { name: '₹100.00' })).toBeVisible();
+    const steps = within(screen.getAllByRole('list').find((l) => l.tagName === 'OL')!).getAllByRole('listitem');
+    expect(steps.map((s) => s.querySelector('p')?.textContent)).toEqual(['Refund completed', 'Order created']); // newest first
+    expect(screen.getAllByText('−₹2.00')).toHaveLength(2); // the fee, and the net amount
+    expect(screen.getByText(/fee isn’t returned/)).toBeVisible();
+    expect(screen.getByText(order.id)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Fully refunded' })).toBeDisabled();
+    expect(screen.queryByRole('link', { name: /Open checkout/ })).toBeNull();
+  });
+
+  it('offers the checkout link while an order is unpaid', async () => {
+    fakeServer({ ...LAYOUT, [DETAIL]: detail({}) });
+    open(`/orders/${order.id}`);
+    expect(await screen.findByRole('link', { name: /Open checkout/ })).toHaveAttribute('href', `${window.location.origin}/pay/tok`);
+    expect(screen.getByText(/Nothing yet/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: /refund/i })).toBeNull();
   });
 });
 
@@ -193,16 +310,17 @@ describe('filters', () => {
   it('sends the search, status and dates to the server and can be cleared', async () => {
     const server = fakeServer({ ...LAYOUT, 'GET /dashboard/payments': some(payment) });
     open('/payments?page=3');
-    const search = await screen.findByRole('searchbox', { name: 'Search by receipt or ID' });
-    await userEvent.type(search, 'INV-7');
-    await waitFor(() => expect(lastQuery(server, '/dashboard/payments').get('q')).toBe('INV-7'));
+    const search = await screen.findByRole('searchbox', { name: 'Search payment ID or receipt' });
+    await userEvent.type(search, 'pay_8421');
+    await waitFor(() => expect(lastQuery(server, '/dashboard/payments').get('q')).toBe('8421'));
     expect(lastQuery(server, '/dashboard/payments').get('page')).toBe('0');
     expect(search).toHaveFocus();
 
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'Failed');
+    await click('Declined');
+    expect(screen.getByRole('button', { name: 'Declined' })).toHaveAttribute('aria-pressed', 'true');
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Date' }), 'Last 7 days');
     server.routes['GET /dashboard/payments'] = NOTHING;
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'Processing');
+    await click('Processing');
     expect(await screen.findByText('Nothing found')).toBeVisible();
     const query = lastQuery(server, '/dashboard/payments');
     expect(query.get('status')).toBe('PROCESSING');
@@ -284,7 +402,7 @@ describe('one payment', () => {
   const detail = (changes: Partial<PaymentDetail> = {}): { body: PaymentDetail } => ({
     body: {
       payment,
-      timeline: [{ event: 'PAYMENT_SUCCEEDED', at: TIME, amount: 10_000 }],
+      timeline: [{ event: 'PAYMENT_SUCCEEDED', at: TIME, amount: 10_000, detail: null }],
       ledger: [
         { id: 1, type: 'PAYMENT', account: 'BANK_CLEARING', direction: 'DEBIT', amount: 10_000 },
         { id: 2, type: 'PAYMENT', account: 'MERCHANT_PAYABLE', direction: 'CREDIT', amount: 9_800 },
@@ -302,7 +420,9 @@ describe('one payment', () => {
     expect(await screen.findByText('Payment succeeded')).toBeVisible();
     const ledger = screen.getByRole('table', { name: 'Ledger entries' });
     expect(within(ledger).getByText('₹98.00')).toBeVisible();
-    expect(within(ledger).getByText('PayFlow fee')).toBeVisible();
+    expect(within(ledger).getAllByText('₹100.00')).toHaveLength(3); // one debit and both totals
+    expect(within(ledger).getByText('Balanced')).toBeVisible();
+    expect(within(ledger).getByText('Payment fee')).toBeVisible();
     expect(screen.getByText('payment.succeeded')).toBeVisible();
     expect(screen.getByText(/does not mean your server has received it/)).toBeVisible();
   });
@@ -332,11 +452,13 @@ describe('one payment', () => {
     expect(await screen.findByRole('heading', { name: 'Refund ₹60.00?' })).toBeVisible();
     expect(server.sent('POST', REFUNDS)).toHaveLength(0);
 
-    const balanceLoads = server.sent('GET', '/dashboard/balance').length;
+    const loads = server.sent('GET', `/dashboard/payments/${payment.id}/detail`).length;
     await click('Refund ₹60.00');
     expect(await screen.findByRole('heading', { name: '₹60.00 refunded' })).toBeVisible();
     expect(server.sent('POST', REFUNDS)[0]?.body).toEqual({ amount: 6_000 });
-    await waitFor(() => expect(server.sent('GET', '/dashboard/balance').length).toBeGreaterThan(balanceLoads));
+    await waitFor(() =>
+      expect(server.sent('GET', `/dashboard/payments/${payment.id}/detail`).length).toBeGreaterThan(loads),
+    );
   });
 
   it.each(['FAILED', 'PROCESSING'] as const)('offers no refund for a payment that is %s', async (status) => {

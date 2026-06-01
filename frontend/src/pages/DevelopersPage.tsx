@@ -1,6 +1,5 @@
-import { KeyRound, Plus, Webhook as WebhookIcon } from 'lucide-react';
+import { KeyRound, Webhook as WebhookIcon } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
 import { api } from '@/api/client';
 import type { ApiKey, CreatedApiKey, Webhook, WebhookInfo } from '@/api/types';
 import {
@@ -12,7 +11,6 @@ import {
   Notice,
   PageHeader,
   Panel,
-  ShortId,
   StatusBadge,
   When,
 } from '@/components/basics';
@@ -37,17 +35,16 @@ import {
 } from '@/components/ui/dialog';
 import { refreshDashboard, useRead } from '@/lib/query';
 import { useSubmit } from '@/lib/useSubmit';
+import { PaymentLink } from './paymentColumns';
 
 const WEBHOOK_COLUMNS: Columns<Webhook> = [
-  { id: 'type', header: 'Event', cell: ({ row }) => <span className="font-mono text-xs">{row.original.type}</span> },
+  { id: 'type', header: 'Event', cell: ({ row }) => <span className="font-medium">{row.original.type}</span> },
   {
     id: 'payment',
     header: 'Payment',
     cell: ({ row: { original: w } }) =>
       w.paymentId ? (
-        <Link to={`/payments/${w.paymentId}`} className="rounded-sm text-primary underline-offset-4 hover:underline">
-          <ShortId id={w.paymentId} />
-        </Link>
+        <PaymentLink id={w.paymentId} />
       ) : (
         '–'
       ),
@@ -59,11 +56,11 @@ const WEBHOOK_COLUMNS: Columns<Webhook> = [
 export function DevelopersPage() {
   return (
     <>
-      <PageHeader title="Developers" description="Connect your own server to PayFlow." />
+      <PageHeader title="Developers" />
       <div className="grid gap-block">
         <ApiKeys />
         <Panel title="Create an order from your server">
-          <div className="p-4">
+          <div className="p-5">
             <CodeBlock />
           </div>
         </Panel>
@@ -95,7 +92,7 @@ function ApiKeys() {
         key.revokedAt ? null : (
           <Button
             variant="link"
-            className="h-7 px-0 text-bad"
+            className="h-7 px-0 text-error"
             aria-label={`Revoke ${key.name}`}
             onClick={() => setRevoking(key)}
           >
@@ -109,8 +106,7 @@ function ApiKeys() {
     <Panel
       title="API keys"
       action={
-        <Button size="sm" onClick={() => setCreating(true)}>
-          <Plus aria-hidden="true" />
+        <Button onClick={() => setCreating(true)}>
           Create key
         </Button>
       }
@@ -244,7 +240,7 @@ function Webhooks() {
         )
       ) : (
         <>
-          <div className="grid gap-3 p-4 text-sm">
+          <div className="grid gap-3 p-5 text-[0.9375rem]">
             <Notice kind="info">
               {data.publishing
                 ? 'Events are being sent to Hookline, the webhook service that delivers them to your server.'

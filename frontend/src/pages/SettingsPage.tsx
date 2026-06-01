@@ -33,14 +33,14 @@ const PATH = '/dashboard/login-methods';
 
 export function SettingsPage() {
   return (
-    <div className="max-w-2xl">
+    <>
       <PageHeader title="Settings" />
-      <div className="grid gap-block">
+      <div className="grid max-w-3xl gap-block">
         <Profile />
         <Login />
         <Appearance />
       </div>
-    </div>
+    </>
   );
 }
 
@@ -69,7 +69,7 @@ function Profile() {
           <Loading />
         )
       ) : (
-        <form onSubmit={onSubmit} className="grid gap-4 p-4">
+        <form onSubmit={onSubmit} className="grid gap-5 p-5">
           {save.error && <Notice kind="error">{save.error.message}</Notice>}
           {saved && <Notice kind="success">Your business name is saved.</Notice>}
           <Field
@@ -163,11 +163,11 @@ function Login() {
 
 function Method({ name, state, icon, children }: { name: string; state: string; icon: ReactNode; children: ReactNode }) {
   return (
-    <li className="flex min-h-16 items-center justify-between gap-4 px-4 py-3">
+    <li className="flex min-h-16 items-center justify-between gap-4 px-5 py-3">
       <div className="flex items-center gap-3">
         {icon}
         <div>
-          <p className="text-sm font-medium">{name}</p>
+          <p className="font-medium">{name}</p>
           <p className="text-sm text-muted-foreground">{state}</p>
         </div>
       </div>
@@ -180,14 +180,14 @@ function Appearance() {
   const theme = useTheme();
   return (
     <Panel title="Theme">
-      <fieldset className="grid gap-2 p-4 sm:grid-cols-3">
+      <fieldset className="grid gap-3 p-5 sm:grid-cols-3">
         <legend className="sr-only">Theme</legend>
         {THEMES.map(({ value, name, icon: Icon }) => (
           <label
             key={value}
             className={cn(
               'flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 text-sm has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring',
-              theme === value ? 'border-primary bg-accent font-medium text-accent-foreground' : 'hover:bg-muted',
+              theme === value ? 'border-primary bg-success-bg font-medium text-success' : 'hover:bg-neutral',
             )}
           >
             <input
