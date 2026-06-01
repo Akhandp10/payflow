@@ -19,6 +19,7 @@ const OverviewPage = dashboardPart('OverviewPage');
 const PaymentsPage = dashboardPart('PaymentsPage');
 const PaymentPage = dashboardPart('PaymentPage');
 const OrdersPage = dashboardPart('OrdersPage');
+const OrderPage = dashboardPart('OrderPage');
 const RefundsPage = dashboardPart('RefundsPage');
 const LedgerPage = dashboardPart('LedgerPage');
 const DevelopersPage = dashboardPart('DevelopersPage');
@@ -40,6 +41,7 @@ export function App() {
             <Route path="/payments" element={<PaymentsPage />} />
             <Route path="/payments/:id" element={<PaymentPage />} />
             <Route path="/orders" element={<OrdersPage />} />
+            <Route path="/orders/:id" element={<OrderPage />} />
             <Route path="/refunds" element={<RefundsPage />} />
             <Route path="/ledger" element={<LedgerPage />} />
             <Route path="/developers" element={<DevelopersPage />} />
