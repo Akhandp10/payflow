@@ -45,7 +45,7 @@ export function Table<T extends { id: string }>({ rows, columns }: TableProps<T>
                     {c.label}
                   </span>
                 )}
-                <div className={c.label ? 'min-w-0 text-right md:text-inherit' : 'ml-auto'}>{c.cell(row)}</div>
+                <div className={c.label ? 'min-w-0 text-right md:[text-align:inherit]' : 'ml-auto'}>{c.cell(row)}</div>
               </td>
             ))}
           </tr>

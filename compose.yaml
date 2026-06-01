@@ -14,7 +14,7 @@ services:
       interval: 3s
       retries: 20
 
-  # Full stack: docker compose --profile app up --build
+  # Full stack on http://localhost:8081: docker compose --profile app up --build
   backend:
     build: ./backend
     profiles: ["app"]
@@ -31,6 +31,14 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    profiles: ["app"]
+    ports:
+      - "127.0.0.1:8081:8080"
+    depends_on:
+      - backend
 
 volumes:
   pgdata:
