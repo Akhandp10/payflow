@@ -28,7 +28,7 @@ export async function signUp(page: Page, businessName = 'Chai Shop') {
   await page.goto('/register');
   await page.getByLabel('Business name').fill(businessName);
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
   return email;
@@ -47,9 +47,14 @@ export async function createOrder(page: Page, amount: string, receipt = '') {
   return link!;
 }
 
+export async function pay(page: Page, outcome: 'Success' | 'Decline' | 'Timeout') {
+  await page.getByRole('radio', { name: outcome }).check({ force: true }); // the visible circle covers the real input
+  await page.getByRole('button', { name: /^Pay ₹/ }).click();
+}
+
 export async function payOrder(page: Page, link: string) {
   await page.goto(link);
-  await page.getByRole('button', { name: /Pay successfully/ }).click();
+  await pay(page, 'Success');
   await expect(page.getByRole('heading', { name: 'Payment successful' })).toBeVisible();
 }
 

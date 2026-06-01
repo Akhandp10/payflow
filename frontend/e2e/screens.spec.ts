@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { expect, signUp, test } from './helpers';
+import { expect, pay, signUp, test } from './helpers';
 
 /**
  * Takes pictures of every page for a visual check: SCREENS=folder npx playwright test screens
@@ -12,7 +12,7 @@ test.skip(!folder, 'Only runs when SCREENS is set');
 async function logIn(page: Page) {
   await page.goto('/login');
   await page.getByLabel('Email').fill('demo@payflow.example');
-  await page.getByLabel('Password').fill('demo-password');
+  await page.getByLabel('Password', { exact: true }).fill('demo-password');
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
 }
@@ -38,7 +38,8 @@ for (const width of [360, 1440]) {
       };
 
       await open('landing', '/');
-      await open('login', '/login?error=google_email_exists');
+      await open('login', '/login');
+      await open('login-error', '/login?error=google_email_exists');
       await open('register', '/register');
       await open('not-found', '/nothing-here');
       await page.goto('/login');
@@ -76,6 +77,10 @@ for (const width of [360, 1440]) {
         await page.keyboard.press('Escape');
       }
 
+      await page.goto('/orders?status=REFUNDED');
+      await page.getByRole('table', { name: 'Orders' }).getByRole('link').first().click();
+      await expect(page.getByText('Full order ID')).toBeVisible();
+      await shoot('order');
       await page.goto('/refunds');
       await page.getByRole('table', { name: 'Refunds' }).getByRole('link').first().click();
       await expect(page.getByText('Timeline')).toBeVisible();
@@ -105,10 +110,10 @@ for (const width of [360, 1440]) {
       await shoot('order-created', false);
       const link = await page.getByRole('dialog').getByRole('link', { name: /Open checkout/ }).getAttribute('href');
       await open('checkout', link!);
-      await page.getByRole('button', { name: /Get declined/ }).click();
+      await pay(page, 'Decline');
       await expect(page.getByRole('alert')).toBeVisible();
       await shoot('checkout-declined');
-      await page.getByRole('button', { name: /time out/ }).click();
+      await pay(page, 'Timeout');
       await expect(page.getByRole('heading', { name: 'Waiting for the bank' })).toBeVisible();
       await shoot('checkout-waiting');
       await expect(page.getByRole('heading', { name: 'Payment successful' })).toBeVisible({ timeout: 20_000 });

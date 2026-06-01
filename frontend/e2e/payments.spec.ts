@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { createOrder, expect, payOrder, signUp, test } from './helpers';
+import { createOrder, expect, pay, payOrder, signUp, test } from './helpers';
 
 test('a customer is declined, tries again and pays', async ({ page }) => {
   await signUp(page, 'Chai Shop');
@@ -7,10 +7,10 @@ test('a customer is declined, tries again and pays', async ({ page }) => {
 
   await page.goto(link);
   await expect(page.getByRole('heading', { name: '₹1,250.50' })).toBeVisible();
-  await expect(page.getByText('Test mode, no real money')).toBeVisible();
-  await page.getByRole('button', { name: /Get declined/ }).click();
+  await expect(page.getByText('Test mode', { exact: true })).toBeVisible();
+  await pay(page, 'Decline');
   await expect(page.getByRole('alert')).toContainText('No money was taken');
-  await page.getByRole('button', { name: /Pay successfully/ }).click();
+  await pay(page, 'Success');
   await expect(page.getByRole('heading', { name: 'Payment successful' })).toBeVisible();
 
   await page.goto('/ledger');
@@ -20,7 +20,7 @@ test('a customer is declined, tries again and pays', async ({ page }) => {
 test('a timed-out payment survives a reload and finishes by itself', async ({ page }) => {
   await signUp(page);
   await page.goto(await createOrder(page, '100'));
-  await page.getByRole('button', { name: /Let the bank time out/ }).click();
+  await pay(page, 'Timeout');
   await expect(page.getByRole('heading', { name: 'Waiting for the bank' })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Waiting for the bank' })).toBeVisible();
@@ -50,12 +50,53 @@ test('a merchant refunds a payment in two parts', async ({ page }) => {
   await page.getByRole('button', { name: 'Refund ₹70.00' }).click();
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(page.getByRole('button', { name: 'Fully refunded' })).toBeDisabled();
-  await expect(page.getByText('Refund succeeded, ₹70.00')).toBeVisible();
+  await expect(page.getByText('₹70.00 returned to the customer')).toBeVisible();
 
   await page.goto('/overview');
   await page.locator('.recharts-surface').hover({ position: { x: 100, y: 100 } });
   await expect(page.getByText(/\d+ succeeded, \d+ failed/)).toBeVisible();
   await expect(page.getByText(/Below zero because the 2% fee/)).toBeVisible();
+});
+
+test('order details explain a partial refund, and the Refunded filter finds the order', async ({ page }) => {
+  await signUp(page);
+  await payOrder(page, await createOrder(page, '100', 'PARTIAL'));
+  await payOrder(page, await createOrder(page, '50', 'KEPT'));
+  await page.goto('/orders');
+  const orders = page.getByRole('table', { name: 'Orders' });
+  await orders.getByRole('row', { name: /PARTIAL/ }).getByRole('link').click();
+  await page.getByRole('button', { name: 'Refund' }).click();
+  await page.getByLabel('Amount in rupees').fill('30');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Refund ₹30.00' }).click();
+  await page.getByRole('button', { name: 'Done' }).click();
+
+  await expect(page.getByText('Partially refunded')).toBeVisible();
+  await expect(page.getByText('₹30.00 returned to the customer')).toBeVisible();
+  await expect(page.getByText('₹68.00')).toBeVisible(); // 100 - 2 fee - 30
+  const total = page.getByRole('table', { name: 'Ledger entries' }).getByRole('row', { name: /Total/ });
+  await expect(total).toContainText('Balanced');
+  await expect(total.getByText('₹130.00')).toHaveCount(2);
+
+  await page.getByRole('link', { name: 'Orders' }).last().click();
+  await page.getByRole('button', { name: 'Refunded', exact: true }).click();
+  await expect(orders.getByText('KEPT')).toBeHidden();
+  await expect(orders.getByRole('row', { name: /PARTIAL/ })).toContainText('Partially refunded');
+  await page.getByRole('button', { name: 'Paid', exact: true }).click();
+  await expect(orders.getByText('PARTIAL', { exact: true })).toBeHidden();
+  await expect(orders.getByText('KEPT')).toBeVisible();
+});
+
+test('a webhook that Hookline refuses appears under Needs attention', async ({ page }) => {
+  await signUp(page);
+  await expect(page.getByText(/Nothing right now/)).toBeVisible();
+  await payOrder(page, await createOrder(page, '503', 'REFUSED')); // the fake Hookline refuses this amount
+  await expect(async () => {
+    await page.goto('/overview');
+    await expect(page.getByText('1 webhook is retrying')).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
+  await expect(page.getByText(/Hookline did not accept it\. (Next|The next) attempt/)).toBeVisible();
+  await expect(page.getByText('Ledger is balanced')).toBeVisible();
 });
 
 test('payments can be filtered and exported', async ({ page }) => {
@@ -75,7 +116,7 @@ test('payments can be filtered and exported', async ({ page }) => {
   expect(csv).toContain('"FIRST",SUCCEEDED,10.00,0.20,0.00');
   expect(csv).not.toContain('SECOND');
 
-  await page.getByLabel('Status').selectOption('Failed');
+  await page.getByRole('button', { name: 'Declined' }).click();
   await expect(page.getByText('Nothing found')).toBeVisible();
   await page.getByRole('button', { name: 'Clear filters' }).click();
   await expect(table.getByText('SECOND')).toBeVisible();

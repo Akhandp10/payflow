@@ -13,6 +13,9 @@ services:
       PAYFLOW_GOOGLE_TOKENURI: http://fake-google:9400/token
       PAYFLOW_GOOGLE_JWKSETURI: http://fake-google:9400/certs
       PAYFLOW_GOOGLE_ISSUERURI: http://localhost:9400
+      HOOKLINE_ENABLED: "true" # the fake one, never the real service
+      HOOKLINE_URL: http://fake-google:9400
+      HOOKLINE_API_KEY: fake-key
       PAYFLOW_AUTH_REQUESTSPERADDRESS: 1000 # all tests come from one address
       PAYFLOW_RECONCILIATION_INTERVAL: 1s # so tests do not wait a minute for a timed-out payment
       PAYFLOW_RECONCILIATION_STARTAFTER: 4s

@@ -169,7 +169,7 @@ UPDATE outbox_events SET status = 'PENDING', attempts = 0, available_at = now() 
 
 ## Tests
 
-236 backend tests, most of them against a real PostgreSQL, 93 frontend tests, and 13 browser tests that use the complete app. The most important ones:
+240 backend tests, most of them against a real PostgreSQL, 104 frontend tests, and 15 browser tests that use the complete app. The most important ones:
 
 - 100 simultaneous requests with the same key create one payment and one bank call
 - 50 simultaneous payments with different keys pay an order once

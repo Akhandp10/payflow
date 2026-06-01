@@ -33,7 +33,7 @@ for (const width of [360, 1440]) {
     await payOrder(page, await createOrder(page, '100', 'A11Y'));
     await check(page, 'paid checkout');
     await page.goto(await createOrder(page, '100'));
-    await expect(page.getByRole('button', { name: /Pay successfully/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Pay ₹/ })).toBeVisible();
     await check(page, 'checkout');
 
     for (const path of ['/overview', '/payments', '/orders', '/refunds', '/ledger', '/developers', '/settings']) {
@@ -44,6 +44,10 @@ for (const width of [360, 1440]) {
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       expect(overflow, `${path} scrolls sideways`).toBeLessThanOrEqual(0);
     }
+    await page.goto('/orders');
+    await page.getByRole('table', { name: 'Orders' }).getByRole('row', { name: /A11Y/ }).getByRole('link').click();
+    await expect(page.getByText('Full order ID')).toBeVisible();
+    await check(page, 'order details');
     await page.goto('/payments');
     await page.getByRole('table', { name: 'Payments' }).getByRole('link').first().click();
     await page.getByRole('button', { name: 'Refund' }).click();

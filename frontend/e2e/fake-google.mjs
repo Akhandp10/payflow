@@ -1,4 +1,4 @@
-// Plays Google's part of the login for browser tests. Never use it with a real deployment.
+// Plays Google's part of the login for browser tests, and Hookline's part for webhooks (POST /events). Never use it with a real deployment.
 // Like the real one, it checks the client secret and PKCE, and signs the ID token.
 import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -52,6 +52,12 @@ createServer(async (request, response) => {
   }
   if (pathname === '/certs') {
     return send(200, 'application/json', JSON.stringify({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid: '1' }] }));
+  }
+  if (pathname === '/events') {
+    let body = '';
+    for await (const chunk of request) body += chunk;
+    // Payments of exactly 503 rupees are refused, so a test can see a webhook that is retried
+    return send(/"amount":\s*50300\b/.test(body) ? 503 : 202, 'text/plain', '');
   }
   if (pathname === '/token') {
     let body = '';
